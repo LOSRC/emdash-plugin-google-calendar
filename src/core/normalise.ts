@@ -52,17 +52,17 @@ export function inTimeZone(dateTime: string, timeZone: string): string {
  * Google's event as the plugin stores it. Every event is kept: there is no filtering. A timed event's
  * times are written in the configured time zone, whatever zone Google answered in; an all-day event
  * keeps its dates, which belong to no zone, with Google's exclusive end. A description's HTML becomes
- * plain text.
+ * plain text; a title or location typed with stray spaces at either end (a real calendar has them) is stored without.
  */
 export function normaliseEvent(raw: RawEvent, timeZone: string): NormalisedEvent {
   const allDay = raw.start?.dateTime === undefined;
   const when = (point: RawEvent['start']) => (point?.dateTime !== undefined ? inTimeZone(point.dateTime, timeZone) : (point?.date ?? ''));
   return {
-    title: raw.summary ?? '',
+    title: (raw.summary ?? '').trim(),
     start: when(raw.start),
     end: when(raw.end),
     allDay,
-    location: raw.location ?? '',
+    location: (raw.location ?? '').trim(),
     description: htmlToText(raw.description ?? ''),
   };
 }

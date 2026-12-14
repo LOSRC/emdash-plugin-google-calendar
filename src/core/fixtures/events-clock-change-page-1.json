@@ -1,0 +1,131 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p33fpftmuvf99g0o\"",
+  "summary": "Yoga Classes",
+  "description": "",
+  "updated": "2026-12-14T13:08:11.706Z",
+  "timeZone": "Europe/London",
+  "accessRole": "reader",
+  "defaultReminders": [],
+  "nextPageToken": "EkoKSBJGCgYIkLuo3QYSPBI6ChwKGmEzNDZuZGMydTVwbWEwcmcxZ2FwcXNiNTQzEggKBgignoTOBhoQMjAyNjAzMjNUMTAwMDAwWsA-AQ==",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3594139916898814\"",
+      "id": "3cfqs580sgd6vk23brovli4rbu_20270327T083000Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=M2NmcXM1ODBzZ2Q2dmsyM2Jyb3ZsaTRyYnVfMjAyNzAzMjdUMDgzMDAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2025-02-17T13:03:09.000Z",
+      "updated": "2026-12-12T10:05:58.449Z",
+      "summary": "Iyengar Yoga London - Maida Vale",
+      "description": "Livestream General. This class is for students who have a minimum of 2 years regular Iyengar yoga practice. Click <a href=\"https://iyengaryogalondon.co.uk/full-timetable/\" target=\"_blank\">here</a> to book.",
+      "location": "Online only",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2027-03-27T08:30:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2027-03-27T10:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "3cfqs580sgd6vk23brovli4rbu_R20261003T073000",
+      "originalStartTime": {
+        "dateTime": "2027-03-27T08:30:00Z",
+        "timeZone": "Europe/London"
+      },
+      "visibility": "public",
+      "iCalUID": "3cfqs580sgd6vk23brovli4rbu_R20261003T073000@google.com",
+      "sequence": 0,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3594379581047902\"",
+      "id": "5o6orjt1dvr0sc6tnvhctvu7lm_20270328T160000Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=NW82b3JqdDFkdnIwc2M2dG52aGN0dnU3bG1fMjAyNzAzMjhUMTYwMDAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2022-10-15T08:15:44.000Z",
+      "updated": "2026-12-13T19:23:10.523Z",
+      "summary": "Iyengar Yoga Institute South London",
+      "description": "General / beginners level class.",
+      "location": "Iyengar Yoga Institute South London, 470 New Cross Rd, London SE14 6TJ, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2027-03-28T17:00:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2027-03-28T18:30:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "5o6orjt1dvr0sc6tnvhctvu7lm_R20260419T160000",
+      "originalStartTime": {
+        "dateTime": "2027-03-28T17:00:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "5o6orjt1dvr0sc6tnvhctvu7lm_R20260419T160000@google.com",
+      "sequence": 1,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3593305456227134\"",
+      "id": "a346ndc2u5pma0rg1gapqsb543_20270329T090000Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=YTM0Nm5kYzJ1NXBtYTByZzFnYXBxc2I1NDNfMjAyNzAzMjlUMDkwMDAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2022-10-15T07:17:29.000Z",
+      "updated": "2026-12-07T14:12:08.113Z",
+      "summary": "Yogahome - Stoke Newington",
+      "description": "Iyengar yoga all levels. Click <a href=\"https://yogahome.com/schedule/\" target=\"_blank\">here</a> to book.",
+      "location": "Yogahome, 14 Allen Rd, London N16 8SD, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2027-03-29T10:00:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2027-03-29T11:30:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "a346ndc2u5pma0rg1gapqsb543_R20260323T100000",
+      "originalStartTime": {
+        "dateTime": "2027-03-29T10:00:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "a346ndc2u5pma0rg1gapqsb543_R20260323T100000@google.com",
+      "sequence": 8,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    }
+  ]
+}

@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { PluginRouteError } from 'emdash';
 import tokenOk from './core/fixtures/token-ok.json';
 import eventsSinglePage from './core/fixtures/events-single-page.json';
-import eventsPage1 from './core/fixtures/events-multi-page-1.json';
-import eventsPage2 from './core/fixtures/events-multi-page-2.json';
+import eventsEdgeCases from './core/fixtures/events-edge-cases.json';
+import clockChangePage1 from './core/fixtures/events-clock-change-page-1.json';
+import clockChangePage2 from './core/fixtures/events-clock-change-page-2.json';
 import {
   createFakeCalendarClient,
   createMemoryContext,
@@ -397,6 +398,40 @@ describe('a run with the real client', () => {
     await definition.hooks.cron.handler({ name: 'pull', scheduledAt: NOW.toISOString() }, memory.ctx);
 
     expect(memory.requests.map((request) => new URL(request.url).host)).toEqual(['oauth2.googleapis.com', 'www.googleapis.com']);
+    expect(memory.state()?.events).toHaveLength(13);
+    expect(memory.state()?.events[0]).toEqual({
+      title: 'Yogahome - Stoke Newington',
+      start: '2026-12-14T19:15:00+00:00',
+      end: '2026-12-14T20:30:00+00:00',
+      allDay: false,
+      location: 'Yogahome, 14 Allen Rd, London N16 8SD, UK',
+      description: 'Iyengar yoga all levels. Click here (https://yogahome.com/schedule/) to book.',
+    });
+  });
+
+  it('stores a title typed with a stray leading space without it (as in a real calendar)', async () => {
+    const { privateKey } = await generateTestServiceAccountKey();
+    const memory = createMemoryContext({
+      http: async (url) => ({ json: url.startsWith('https://oauth2.googleapis.com/') ? tokenOk : eventsSinglePage }),
+    });
+    const definition = buildPluginDefinition({}, { readEnv: async () => ({ ...ENV, GOOGLE_SERVICE_ACCOUNT_KEY: privateKey }), now: () => NOW });
+
+    await definition.hooks.cron.handler({ name: 'pull', scheduledAt: NOW.toISOString() }, memory.ctx);
+
+    expect(eventsSinglePage.items.map((event) => event.summary)).toContain(' North London Buddhist Centre - Holloway Road');
+    expect(memory.state()?.events.map((event) => event.title)).toContain('North London Buddhist Centre - Holloway Road');
+    expect(memory.state()?.events.map((event) => event.title)).not.toContain(' North London Buddhist Centre - Holloway Road');
+  });
+
+  it('stores an all-day event, an untitled one and one with no location as they come', async () => {
+    const { privateKey } = await generateTestServiceAccountKey();
+    const memory = createMemoryContext({
+      http: async (url) => ({ json: url.startsWith('https://oauth2.googleapis.com/') ? tokenOk : eventsEdgeCases }),
+    });
+    const definition = buildPluginDefinition({}, { readEnv: async () => ({ ...ENV, GOOGLE_SERVICE_ACCOUNT_KEY: privateKey }), now: () => NOW });
+
+    await definition.hooks.cron.handler({ name: 'pull', scheduledAt: NOW.toISOString() }, memory.ctx);
+
     expect(memory.state()?.events.map((event) => event.title)).toEqual(['Beginners', 'Winter retreat', '']);
   });
 
@@ -405,17 +440,18 @@ describe('a run with the real client', () => {
     const memory = createMemoryContext({
       http: async (url) => {
         if (url.startsWith('https://oauth2.googleapis.com/')) return { json: tokenOk };
-        return { json: new URL(url).searchParams.has('pageToken') ? eventsPage2 : eventsPage1 };
+        return { json: new URL(url).searchParams.has('pageToken') ? clockChangePage2 : clockChangePage1 };
       },
     });
     const definition = buildPluginDefinition({}, { readEnv: async () => ({ ...ENV, GOOGLE_SERVICE_ACCOUNT_KEY: privateKey }), now: () => new Date('2027-03-20T12:00:00Z') });
 
     await definition.hooks.cron.handler({ name: 'pull', scheduledAt: NOW.toISOString() }, memory.ctx);
 
-    expect(memory.state()?.events.map((event) => [event.title, event.start])).toEqual([
-      ['Beginners', '2027-03-22T18:30:00+00:00'],
-      ['Spring workshop', '2027-03-27'],
-      ['Beginners', '2027-03-29T18:30:00+01:00'],
+    expect(memory.state()?.events.map((event) => event.start)).toEqual([
+      '2027-03-27T08:30:00+00:00',
+      '2027-03-28T17:00:00+01:00',
+      '2027-03-29T10:00:00+01:00',
+      '2027-03-29T19:15:00+01:00',
     ]);
   });
 
