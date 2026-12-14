@@ -10,6 +10,8 @@ export interface PluginContextLike {
   /** Optional in the host's type: present when the host can reschedule. */
   cron?: {
     schedule(name: string, options: { schedule: string }): Promise<void>;
+    /** The host's `CronAccess.list`; a host (or test context) without it gets the task scheduled every time. */
+    list?(): Promise<{ name: string; schedule: string }[]>;
   };
   /** Only with the `email:send` capability and an email provider configured on the site. */
   email?: { send(message: { to: string; subject: string; text: string }): Promise<void> };

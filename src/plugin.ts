@@ -2,11 +2,13 @@ import { PluginRouteError } from 'emdash';
 import { alertOnFailure } from './core/alert';
 import type { PluginContextLike } from './core/context';
 import { createGoogleCalendarClient } from './core/google-client';
+import { eventsChanged, refreshCache, type PurgeState, type PurgeStateStore } from './core/cache-refresh';
+import type { PurgeTags } from './core/purge';
 import { runPull, type StateStore } from './core/pull';
 import { acquireRunLock } from './core/run-lock';
 import { DEFAULT_SETTING_NAMES, pullIntervalMinutes, readSettings, type SettingNames } from './core/settings';
 import type { CalendarClient, CalendarState } from './core/types';
-import { readWorkerEnv } from './emdash/workers';
+import { purgeWorkerCache, readWorkerEnv } from './emdash/workers';
 
 /** The plugin's id: an unscoped kebab-case name, also the URL segment under `/_emdash/api/plugins/`. */
 export const PLUGIN_ID = 'google-calendar';
@@ -18,6 +20,8 @@ const PULL_TASK = 'pull';
 /** The storage collection, and the one document in it that holds the state. */
 const STORAGE_COLLECTION = 'calendar';
 const STATE_ID = 'state';
+/** The cache refresh's own document in the same collection: the purge-pending marker and the last midnight purged. */
+const PURGE_ID = 'purge';
 
 /** Options the site passes in `astro.config`. Serialised into a virtual module: never put a secret here, only variable names. */
 export type GoogleCalendarPluginOptions = SettingNames;
@@ -31,6 +35,8 @@ export interface GoogleCalendarPluginHooks {
   readEnv?: () => Promise<Record<string, unknown>>;
   /** Talks to Google in place of the real client, for tests. With it no calendar, email or key is needed. */
   client?: CalendarClient;
+  /** Invalidates cache tags. Default: `cache.purge` from `cloudflare:workers`. Resolving `{ success: false }` counts as a failure, as does rejecting. */
+  purge?: PurgeTags;
   /** The clock. Default: the real one. */
   now?: () => Date;
 }
@@ -44,6 +50,15 @@ function stateStore(ctx: PluginContextLike): StateStore {
   return {
     read: async () => (await collection.get(STATE_ID)) as CalendarState | null,
     write: (state) => collection.put(STATE_ID, state),
+  };
+}
+
+function purgeStore(ctx: PluginContextLike): PurgeStateStore {
+  const collection = ctx.storage[STORAGE_COLLECTION];
+  if (!collection) throw new Error(`The ${STORAGE_COLLECTION} storage collection is not available.`);
+  return {
+    read: async () => (await collection.get(PURGE_ID)) as PurgeState | null,
+    write: (state) => collection.put(PURGE_ID, state),
   };
 }
 
@@ -67,6 +82,8 @@ async function performPull(ctx: PluginContextLike, hooks: GoogleCalendarPluginHo
   try {
     const now = (hooks.now ?? (() => new Date()))();
     const env = await (hooks.readEnv ?? readWorkerEnv)();
+    // Checked on every run and every "pull now", before anything that can fail, so a lost registration is restored.
+    await ensurePullTask(ctx, names, env);
     const read = readSettings(names, env, !hooks.client);
     if (!read.ok) return fail(read.error);
     const { settings } = read;
@@ -89,12 +106,22 @@ async function performPull(ctx: PluginContextLike, hooks: GoogleCalendarPluginHo
       return { status: 'busy' };
     }
     try {
+      const store = stateStore(ctx);
+      const before = await store.read();
       const result = await runPull({
         client,
-        store: stateStore(ctx),
+        store,
         now,
         daysAhead: settings.daysAhead,
         timeZone: settings.timeZone,
+      });
+      await refreshCache({
+        now,
+        timeZone: settings.timeZone,
+        changed: result.ok && eventsChanged(before?.events ?? [], result.state.events),
+        purge: hooks.purge ?? purgeWorkerCache,
+        store: purgeStore(ctx),
+        log: ctx.log,
       });
       if (!result.ok) {
         await alertOnFailure({
@@ -116,23 +143,36 @@ async function performPull(ctx: PluginContextLike, hooks: GoogleCalendarPluginHo
   }
 }
 
-/** Register the pull task at the configured interval. Logs a failure, never throws. */
-async function registerPullTask(ctx: PluginContextLike, hooks: GoogleCalendarPluginHooks, names: SettingNames): Promise<void> {
+/**
+ * Make the registered pull task match the configured interval: schedule it when it is missing or its
+ * schedule differs (scheduling again replaces it). Logs a failure, never throws, so a registration
+ * that cannot be made never fails the pull or, on activation, disables the plugin.
+ */
+async function ensurePullTask(ctx: PluginContextLike, names: SettingNames, env: Record<string, unknown>): Promise<void> {
   try {
-    let env: Record<string, unknown> = {};
-    try {
-      env = await (hooks.readEnv ?? readWorkerEnv)();
-    } catch (error) {
-      ctx.log.warn('Google Calendar could not read the Worker environment; registering the default interval.', error);
-    }
     if (!ctx.cron) {
       ctx.log.warn('Google Calendar could not register its cron task: the host offers no cron.');
       return;
     }
-    await ctx.cron.schedule(PULL_TASK, { schedule: `*/${pullIntervalMinutes(names, env)} * * * *` });
+    const schedule = `*/${pullIntervalMinutes(names, env)} * * * *`;
+    // A host that cannot list gets the task scheduled every time, which is harmless: it replaces itself.
+    const registered = await ctx.cron.list?.().catch(() => null);
+    if (registered?.some((task) => task.name === PULL_TASK && task.schedule === schedule)) return;
+    await ctx.cron.schedule(PULL_TASK, { schedule });
   } catch (error) {
     ctx.log.error('Google Calendar could not register its cron task', error);
   }
+}
+
+/** Register the pull task on activation, with the interval the Worker environment gives (the default when it cannot be read). */
+async function registerPullTask(ctx: PluginContextLike, hooks: GoogleCalendarPluginHooks, names: SettingNames): Promise<void> {
+  let env: Record<string, unknown> = {};
+  try {
+    env = await (hooks.readEnv ?? readWorkerEnv)();
+  } catch (error) {
+    ctx.log.warn('Google Calendar could not read the Worker environment; registering the default interval.', error);
+  }
+  await ensurePullTask(ctx, names, env);
 }
 
 /**

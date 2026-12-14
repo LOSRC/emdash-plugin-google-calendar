@@ -4,6 +4,9 @@
  */
 export { createGoogleCalendarClient, GoogleCalendarError } from './google-client';
 export type { GoogleCalendarClientOptions } from './google-client';
+export { EVENTS_CACHE_TAG } from './cache-tag';
+export { purgeFailure } from './purge';
+export type { PurgeTags } from './purge';
 export { signServiceAccountJwt } from './jwt';
 export { htmlToText } from './html';
 export { inTimeZone, normaliseEvent } from './normalise';

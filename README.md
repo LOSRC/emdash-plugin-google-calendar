@@ -2,7 +2,7 @@
 
 A native [EmDash](https://emdashcms.com) plugin that reads a Google Calendar through a service account, keeps the coming events in plugin storage, and gives the site a reader for them. When Google fails, the last good copy stays.
 
-Status: the pull, the failure alert, paging, time zones and all-day events, and plain-text descriptions are in. Cache purges and the cron re-registration check arrive in later releases.
+Status: the pull, the failure alert, cache refresh, paging, time zones and all-day events, and plain-text descriptions are in.
 
 ## What it does
 
@@ -12,6 +12,17 @@ Status: the pull, the failure alert, paging, time zones and all-day events, and 
 - Turns an HTML description into plain text: tags dropped, `<br>`, paragraphs and list items become line breaks, link text kept (not the address), entities decoded, `<script>` and `<style>` removed with their content.
 - Pulls on the `cron` hook, about every 15 minutes, and on an admin-only "pull now" route.
 - Exposes `getUpcomingEvents()`, which returns the stored events that have not finished, and the last-success time.
+
+## Cache refresh
+
+The plugin purges its own cache tag, `EVENTS_CACHE_TAG` (`google-calendar-events`, exported from the package and from `/core`), so a cached page that shows the events is never stale. The page that shows them must carry it: `Astro.cache.set({ tags: [EVENTS_CACHE_TAG] })`, or a `Cache-Tag` header.
+
+- **On change.** A pull that changes the stored events purges the tag. A finished event drops out of the next pull, so that counts. A pull that finds the same events purges nothing.
+- **At midnight.** The first run after midnight in the configured time zone purges the tag, whether or not Google is answering, so a "today" or a just-finished event never outlives its day.
+- **Retry.** A failed purge (a throw, or `cache.purge` resolving `{ success: false }`) sets a purge-pending marker in plugin storage and is logged. Every later run, cron or "pull now", retries it until one succeeds. A failed purge is not a Google failure: the stored copy is untouched.
+- **Cron registration.** Every run and every "pull now" checks that the `pull` task is registered at the configured interval, and registers it again when it is missing or the interval differs. A registration that cannot be made is logged and never fails the pull.
+
+Purges use `cache.purge` from `cloudflare:workers`, imported when needed. Under `wrangler dev --local` there is no Workers cache, so the purge fails and is retried: harmless.
 
 ## Install
 
@@ -73,7 +84,7 @@ An event is `{ title, start, end, allDay, location, description }`. For a timed 
 
 ## For tests: `core/testing` and hooks
 
-`@losrc/emdash-plugin-google-calendar/core/testing` exports an in-memory calendar client that can fail on the next call, an in-memory plugin context and a throwaway signing key. A site that wants to point the plugin at a fake Google wraps it in a small local module and passes `hooks` to `createPlugin(options, hooks)`: `client` (replaces Google), `readEnv` (replaces the Worker environment) and `now`.
+`@losrc/emdash-plugin-google-calendar/core/testing` exports an in-memory calendar client that can fail on the next call, an in-memory plugin context and a throwaway signing key. A site that wants to point the plugin at a fake Google wraps it in a small local module and passes `hooks` to `createPlugin(options, hooks)`: `client` (replaces Google), `readEnv` (replaces the Worker environment), `purge` (replaces `cache.purge`: `(tags) => Promise<unknown>`, rejecting or resolving `{ success: false }` for a failure) and `now`.
 
 ## Development
 

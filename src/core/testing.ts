@@ -143,7 +143,10 @@ export interface MemoryContextOptions {
 
 export interface MemoryContext {
   ctx: PluginContextLike & {
-    cron: { schedule(name: string, options: { schedule: string }): Promise<void> };
+    cron: {
+      schedule(name: string, options: { schedule: string }): Promise<void>;
+      list(): Promise<{ name: string; schedule: string }[]>;
+    };
   };
   /** The stored state, or null before the first successful pull. */
   state(): CalendarState | null;
@@ -153,6 +156,8 @@ export interface MemoryContext {
   readonly cronTasks: { name: string; schedule: string }[];
   /** Every request made through `ctx.http.fetch`. */
   readonly requests: { url: string; init: RequestInit | undefined }[];
+  /** Every `ctx.cron.schedule` call made, in order, including ones that replaced a task. */
+  readonly scheduleCalls: { name: string; schedule: string }[];
   /** Make the next `ctx.cron.schedule` reject. */
   failScheduling(error: Error): void;
   /** Every email sent through `ctx.email`, in order. */
@@ -163,12 +168,13 @@ export interface MemoryContext {
 
 /** A plugin context held in memory: storage, kv with revisions (as the host's), cron, log and optionally http. */
 export function createMemoryContext(options: MemoryContextOptions = {}): MemoryContext {
-  const docs = new Map<string, CalendarState>();
+  const docs = new Map<string, unknown>();
   const kv = new Map<string, unknown>();
   const revisions = new Map<string, number>();
   const logged: string[] = [];
   const requests: { url: string; init: RequestInit | undefined }[] = [];
   const tasks = new Map<string, string>();
+  const scheduleCalls: { name: string; schedule: string }[] = [];
   let schedulingFailure: Error | null = null;
   let sendingFailure: Error | null = null;
   const sent: SentEmail[] = [];
@@ -184,7 +190,7 @@ export function createMemoryContext(options: MemoryContextOptions = {}): MemoryC
           return structuredClone(docs.get(id) ?? null);
         },
         async put(id, data) {
-          docs.set(id, structuredClone(data) as CalendarState);
+          docs.set(id, structuredClone(data));
         },
       },
     },
@@ -213,7 +219,11 @@ export function createMemoryContext(options: MemoryContextOptions = {}): MemoryC
           schedulingFailure = null;
           throw error;
         }
+        scheduleCalls.push({ name, schedule });
         tasks.set(name, schedule);
+      },
+      async list() {
+        return [...tasks].map(([name, schedule]) => ({ name, schedule }));
       },
     },
     log: { info: record('info'), warn: record('warn'), error: record('error') },
@@ -243,12 +253,13 @@ export function createMemoryContext(options: MemoryContextOptions = {}): MemoryC
 
   return {
     ctx,
-    state: () => structuredClone(docs.get('state') ?? null),
+    state: () => structuredClone((docs.get('state') as CalendarState | undefined) ?? null),
     logged,
     get cronTasks() {
       return [...tasks].map(([name, schedule]) => ({ name, schedule }));
     },
     requests,
+    scheduleCalls,
     failScheduling(error) {
       schedulingFailure = error;
     },

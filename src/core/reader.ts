@@ -7,7 +7,7 @@ export interface UpcomingEvents {
 }
 
 /** Today's date as `yyyy-mm-dd` in an IANA time zone. */
-function dateIn(timeZone: string, now: Date): string {
+export function dateIn(timeZone: string, now: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
