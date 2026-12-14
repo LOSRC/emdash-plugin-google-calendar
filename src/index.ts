@@ -19,6 +19,7 @@ import {
 export { PLUGIN_ID, PLUGIN_VERSION };
 export type { GoogleCalendarPluginHooks, GoogleCalendarPluginOptions };
 export { getUpcomingEvents } from './emdash/reader';
+export { EVENTS_CACHE_TAG } from './core/cache-tag';
 export { readUpcoming } from './core/reader';
 export type { UpcomingEvents } from './core/reader';
 export type { CalendarClient, CalendarState, EventWindow, NormalisedEvent, RawEvent } from './core/types';

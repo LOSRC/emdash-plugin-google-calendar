@@ -35,10 +35,17 @@ function setup(
 ) {
   const calendar = createFakeCalendarClient();
   const memory = createMemoryContext();
-  const definition = buildPluginDefinition(options, { client: calendar, readEnv: async () => env, now: () => NOW, ...hooks });
+  const purges: string[][] = [];
+  const cache = { result: undefined as unknown, failure: null as Error | null };
+  const purge = async (tags: string[]) => {
+    purges.push(tags);
+    if (cache.failure) throw cache.failure;
+    return cache.result;
+  };
+  const definition = buildPluginDefinition(options, { client: calendar, readEnv: async () => env, now: () => NOW, purge, ...hooks });
   const cron = () => definition.hooks.cron.handler({ name: 'pull', scheduledAt: NOW.toISOString() }, memory.ctx);
   const pullNow = () => definition.routes['pull-now'].handler({ ...memory.ctx, input: undefined });
-  return { calendar, memory, definition, cron, pullNow };
+  return { calendar, memory, definition, cron, pullNow, purges, cache };
 }
 
 describe('a cron run', () => {
@@ -160,6 +167,262 @@ describe('a run with the real client', () => {
   });
 });
 
+describe('the cache purge', () => {
+  const beginners = timed('Beginners', '2026-12-15T18:30:00Z', '2026-12-15T20:00:00Z');
+
+  it('purges the plugin\'s own tag when a pull changes the stored events', async () => {
+    const { calendar, cron, purges } = setup();
+    calendar.setEvents([beginners]);
+    await cron();
+    expect(purges).toEqual([['google-calendar-events']]);
+  });
+
+  it('does not purge when a pull finds the same events and none is pending', async () => {
+    const { calendar, cron, purges } = setup();
+    calendar.setEvents([beginners]);
+    await cron();
+    purges.length = 0;
+
+    await cron();
+
+    expect(purges).toEqual([]);
+  });
+
+  it('does not purge when the first pull finds an empty calendar', async () => {
+    const { cron, purges } = setup();
+    await cron();
+    expect(purges).toEqual([]);
+  });
+
+  it('purges when an event has finished and dropped out of the pull', async () => {
+    let now = NOW;
+    const { calendar, cron, purges } = setup(ENV, {}, { now: () => now });
+    calendar.setEvents([beginners, timed('Later', '2026-12-18T18:30:00Z', '2026-12-18T20:00:00Z')]);
+    await cron();
+    purges.length = 0;
+
+    now = new Date('2026-12-15T20:30:00Z');
+    await cron();
+
+    expect(purges).toEqual([['google-calendar-events']]);
+  });
+
+  it('purges when an event is added, removed or edited', async () => {
+    const { calendar, cron, purges } = setup();
+    calendar.setEvents([beginners]);
+    await cron();
+    for (const events of [
+      [beginners, timed('Added', '2026-12-16T18:30:00Z', '2026-12-16T20:00:00Z')],
+      [timed('Added', '2026-12-16T18:30:00Z', '2026-12-16T20:00:00Z')],
+      [timed('Renamed', '2026-12-16T18:30:00Z', '2026-12-16T20:00:00Z')],
+    ]) {
+      purges.length = 0;
+      calendar.setEvents(events);
+      await cron();
+      expect(purges).toEqual([['google-calendar-events']]);
+    }
+  });
+
+  it('retries a pending purge on the next run until it succeeds, without changing the stored copy or counting a Google failure', async () => {
+    const { calendar, memory, cron, purges, cache } = setup();
+    calendar.setEvents([beginners]);
+    cache.failure = new Error('cache is down');
+    await cron();
+    expect(purges).toHaveLength(1);
+    const stored = structuredClone(memory.state());
+
+    await cron();
+    expect(purges).toHaveLength(2);
+
+    cache.failure = null;
+    await cron();
+    expect(purges).toHaveLength(3);
+
+    await cron();
+    expect(purges).toHaveLength(3);
+    expect(memory.state()).toEqual(stored);
+  });
+});
+
+describe('the midnight purge', () => {
+  const beginners = timed('Beginners', '2026-12-28T18:30:00Z', '2026-12-28T20:00:00Z');
+
+  /** A plugin whose clock the test moves. */
+  function clocked(start: string, env: Record<string, unknown> = ENV) {
+    let now = new Date(start);
+    const run = setup(env, {}, { now: () => now });
+    return { ...run, at: (iso: string) => void (now = new Date(iso)) };
+  }
+
+  it('purges once after midnight in the configured zone, though nothing changed', async () => {
+    const { calendar, cron, purges, at } = clocked('2026-12-14T12:00:00Z');
+    calendar.setEvents([beginners]);
+    await cron();
+    purges.length = 0;
+
+    at('2026-12-14T23:45:00Z');
+    await cron();
+    expect(purges).toEqual([]);
+
+    at('2026-12-15T00:05:00Z');
+    await cron();
+    expect(purges).toEqual([['google-calendar-events']]);
+
+    at('2026-12-15T00:20:00Z');
+    await cron();
+    at('2026-12-15T18:00:00Z');
+    await cron();
+    expect(purges).toHaveLength(1);
+
+    at('2026-12-16T00:05:00Z');
+    await cron();
+    expect(purges).toHaveLength(2);
+  });
+
+  it('follows daylight saving: London midnight in summer is 23:00 UTC', async () => {
+    const { calendar, cron, purges, at } = clocked('2026-06-14T12:00:00Z');
+    calendar.setEvents([timed('Beginners', '2026-06-20T18:30:00Z', '2026-06-20T20:00:00Z')]);
+    await cron();
+    purges.length = 0;
+
+    at('2026-06-14T22:55:00Z');
+    await cron();
+    expect(purges).toEqual([]);
+
+    at('2026-06-14T23:05:00Z');
+    await cron();
+    expect(purges).toHaveLength(1);
+  });
+
+  it('takes the zone from the configuration, not London', async () => {
+    const { calendar, cron, purges, at } = clocked('2026-12-14T12:00:00Z', { ...ENV, GOOGLE_CALENDAR_TIME_ZONE: 'America/New_York' });
+    calendar.setEvents([beginners]);
+    await cron();
+    purges.length = 0;
+
+    at('2026-12-15T00:05:00Z');
+    await cron();
+    expect(purges).toEqual([]);
+
+    at('2026-12-15T05:05:00Z');
+    await cron();
+    expect(purges).toHaveLength(1);
+  });
+
+  it('runs while Google is failing, and leaves the stored copy and its success time alone', async () => {
+    const { calendar, memory, cron, purges, at } = clocked('2026-12-14T12:00:00Z');
+    calendar.setEvents([beginners]);
+    await cron();
+    purges.length = 0;
+    const stored = structuredClone(memory.state());
+
+    at('2026-12-15T00:05:00Z');
+    calendar.failNextWith(new Error('Google Calendar answered 500.'));
+    await cron();
+
+    expect(purges).toEqual([['google-calendar-events']]);
+    expect(memory.state()).toEqual(stored);
+  });
+
+  it('makes one purge when the copy also changed in the same run, and one after several missed days', async () => {
+    const { calendar, cron, purges, at } = clocked('2026-12-14T12:00:00Z');
+    calendar.setEvents([beginners]);
+    await cron();
+    purges.length = 0;
+
+    at('2026-12-15T00:05:00Z');
+    calendar.setEvents([]);
+    await cron();
+    expect(purges).toHaveLength(1);
+
+    purges.length = 0;
+    at('2026-12-19T09:00:00Z');
+    await cron();
+    expect(purges).toHaveLength(1);
+  });
+
+  it('retries a failed midnight purge on the following runs', async () => {
+    const { calendar, cron, purges, cache, at } = clocked('2026-12-14T12:00:00Z');
+    calendar.setEvents([beginners]);
+    await cron();
+    purges.length = 0;
+
+    at('2026-12-15T00:05:00Z');
+    cache.failure = new Error('cache is down');
+    await cron();
+    at('2026-12-15T00:20:00Z');
+    await cron();
+    expect(purges).toHaveLength(2);
+
+    cache.failure = null;
+    at('2026-12-15T00:35:00Z');
+    await cron();
+    at('2026-12-15T00:50:00Z');
+    await cron();
+    expect(purges).toHaveLength(3);
+  });
+
+  it('does not purge on the very first run when nothing is cached yet', async () => {
+    const { cron, purges } = clocked('2026-12-14T00:05:00Z');
+    await cron();
+    expect(purges).toEqual([]);
+  });
+});
+
+describe('a failed purge', () => {
+  const beginners = timed('Beginners', '2026-12-15T18:30:00Z', '2026-12-15T20:00:00Z');
+
+  it('counts a resolved { success: false } as a failure, as it counts a throw', async () => {
+    const { calendar, cron, purges, cache } = setup();
+    calendar.setEvents([beginners]);
+    cache.result = { success: false, errors: [{ code: 1, message: 'rate limited' }] };
+    await cron();
+    await cron();
+    expect(purges).toHaveLength(2);
+
+    cache.result = { success: true };
+    await cron();
+    await cron();
+    expect(purges).toHaveLength(3);
+  });
+
+  it('is logged, and the pull still succeeds and answers "pull now" normally', async () => {
+    const { calendar, memory, pullNow, cache } = setup();
+    calendar.setEvents([beginners]);
+    cache.failure = new Error('cache is down');
+
+    await expect(pullNow()).resolves.toEqual({ eventCount: 1, lastSuccessAt: NOW.toISOString() });
+
+    expect(memory.logged.join('\n')).toContain('cache is down');
+  });
+
+  it('is retried by "pull now" too', async () => {
+    const { calendar, pullNow, purges, cache } = setup();
+    calendar.setEvents([beginners]);
+    cache.failure = new Error('cache is down');
+    await pullNow();
+    cache.failure = null;
+    await pullNow();
+    await pullNow();
+    expect(purges).toHaveLength(2);
+  });
+
+  it('is retried while Google is failing, and the retry does not touch the stored copy', async () => {
+    const { calendar, memory, cron, purges, cache } = setup();
+    calendar.setEvents([beginners]);
+    cache.failure = new Error('cache is down');
+    await cron();
+    const stored = structuredClone(memory.state());
+    cache.failure = null;
+
+    calendar.failNextWith(new Error('Google Calendar answered 500.'));
+    await cron();
+
+    expect(purges).toHaveLength(2);
+    expect(memory.state()).toEqual(stored);
+  });
+});
+
 describe('the "pull now" route', () => {
   it('is private, POST-only and for admins', () => {
     const { definition } = setup();
@@ -238,6 +501,72 @@ describe('activation', () => {
     rejecting.memory.failScheduling(new Error('database is locked'));
     await expect(activate(rejecting.definition, rejecting.memory)).resolves.toBeUndefined();
     expect(rejecting.memory.logged.join('\n')).toContain('database is locked');
+  });
+});
+
+describe('the cron registration check', () => {
+  const INTERVAL = 'GOOGLE_CALENDAR_PULL_INTERVAL_MINUTES';
+
+  it('restores a registration that was lost, on a cron run', async () => {
+    const { memory, cron } = setup();
+    expect(memory.cronTasks).toEqual([]);
+
+    await cron();
+
+    expect(memory.cronTasks).toEqual([{ name: 'pull', schedule: '*/15 * * * *' }]);
+  });
+
+  it('restores it on "pull now" too', async () => {
+    const { memory, pullNow } = setup();
+    await pullNow();
+    expect(memory.cronTasks).toEqual([{ name: 'pull', schedule: '*/15 * * * *' }]);
+  });
+
+  it('re-registers when the configured interval no longer matches the registered one', async () => {
+    const env: Record<string, unknown> = { ...ENV };
+    const { memory, cron, pullNow } = setup(env);
+    await memory.ctx.cron.schedule('pull', { schedule: '*/15 * * * *' });
+
+    env[INTERVAL] = '30';
+    await cron();
+    expect(memory.cronTasks).toEqual([{ name: 'pull', schedule: '*/30 * * * *' }]);
+
+    env[INTERVAL] = '10';
+    await pullNow();
+    expect(memory.cronTasks).toEqual([{ name: 'pull', schedule: '*/10 * * * *' }]);
+  });
+
+  it('leaves a matching registration alone', async () => {
+    const { memory, cron } = setup();
+    await memory.ctx.cron.schedule('pull', { schedule: '*/15 * * * *' });
+    memory.scheduleCalls.length = 0;
+
+    await cron();
+
+    expect(memory.scheduleCalls).toEqual([]);
+  });
+
+  it('checks it even when Google is failing or the settings are missing', async () => {
+    const failing = setup();
+    failing.calendar.failNextWith(new Error('Google Calendar answered 500.'));
+    await failing.cron();
+    expect(failing.memory.cronTasks).toEqual([{ name: 'pull', schedule: '*/15 * * * *' }]);
+
+    const unset = setup({});
+    await unset.cron();
+    expect(unset.memory.cronTasks).toEqual([{ name: 'pull', schedule: '*/15 * * * *' }]);
+  });
+
+  it('does not fail the pull when it cannot register, only logs', async () => {
+    const { calendar, memory, cron, pullNow } = setup();
+    calendar.setEvents([timed('Beginners', '2026-12-15T18:30:00Z', '2026-12-15T20:00:00Z')]);
+    memory.failScheduling(new Error('database is locked'));
+
+    await expect(pullNow()).resolves.toEqual({ eventCount: 1, lastSuccessAt: NOW.toISOString() });
+    expect(memory.logged.join('\n')).toContain('database is locked');
+
+    delete (memory.ctx as { cron?: unknown }).cron;
+    await expect(cron()).resolves.toBeUndefined();
   });
 });
 
