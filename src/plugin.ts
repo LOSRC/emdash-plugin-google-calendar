@@ -1,11 +1,12 @@
 import { PluginRouteError } from 'emdash';
+import { alertOnFailure } from './core/alert';
 import type { PluginContextLike } from './core/context';
 import { createGoogleCalendarClient } from './core/google-client';
 import { eventsChanged, refreshCache, type PurgeState, type PurgeStateStore } from './core/cache-refresh';
 import type { PurgeTags } from './core/purge';
 import { runPull, type StateStore } from './core/pull';
 import { acquireRunLock } from './core/run-lock';
-import { pullIntervalMinutes, readSettings, type SettingNames } from './core/settings';
+import { DEFAULT_SETTING_NAMES, pullIntervalMinutes, readSettings, type SettingNames } from './core/settings';
 import type { CalendarClient, CalendarState } from './core/types';
 import { purgeWorkerCache, readWorkerEnv } from './emdash/workers';
 
@@ -122,7 +123,16 @@ async function performPull(ctx: PluginContextLike, hooks: GoogleCalendarPluginHo
         store: purgeStore(ctx),
         log: ctx.log,
       });
-      if (!result.ok) return fail(result.error);
+      if (!result.ok) {
+        await alertOnFailure({
+          ctx,
+          state: result.state,
+          threshold: settings.failureThreshold,
+          to: settings.alertEmail,
+          toVariable: names.alertEmailEnv ?? DEFAULT_SETTING_NAMES.alertEmailEnv,
+        });
+        return fail(result.error);
+      }
       ctx.log.info(`Google Calendar pull: ${result.state.events.length} events`);
       return { status: 'ok', state: result.state };
     } finally {

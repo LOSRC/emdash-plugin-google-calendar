@@ -69,6 +69,8 @@ describe('a cron run', () => {
       ],
       lastSuccessAt: NOW.toISOString(),
       timeZone: 'Europe/London',
+      failureCount: 0,
+      lastError: null,
     });
   });
 
@@ -113,7 +115,8 @@ describe('a cron run', () => {
     calendar.failNextWith(new Error('Google Calendar answered 500.'));
     await expect(cron()).resolves.toBeUndefined();
 
-    expect(memory.state()).toEqual(before);
+    // The copy and its time stay; what a failure adds is covered in failures.test.ts.
+    expect(memory.state()).toMatchObject({ events: before?.events, lastSuccessAt: before?.lastSuccessAt });
   });
 
   it('is a reported failure, not a throw, when a required variable is missing', async () => {
@@ -321,7 +324,12 @@ describe('the midnight purge', () => {
     await cron();
 
     expect(purges).toEqual([['google-calendar-events']]);
-    expect(memory.state()).toEqual(stored);
+    // The purge leaves the copy and its success time alone; only the failure bookkeeping moves.
+    expect(memory.state()).toEqual({
+      ...stored,
+      failureCount: 1,
+      lastError: { at: '2026-12-15T00:05:00.000Z', message: 'Google Calendar answered 500.' },
+    });
   });
 
   it('makes one purge when the copy also changed in the same run, and one after several missed days', async () => {
@@ -419,7 +427,12 @@ describe('a failed purge', () => {
     await cron();
 
     expect(purges).toHaveLength(2);
-    expect(memory.state()).toEqual(stored);
+    // The purge leaves the copy and its success time alone; only the failure bookkeeping moves.
+    expect(memory.state()).toEqual({
+      ...stored,
+      failureCount: 1,
+      lastError: { at: '2026-12-14T12:00:00.000Z', message: 'Google Calendar answered 500.' },
+    });
   });
 });
 
