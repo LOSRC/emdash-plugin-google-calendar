@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import tokenOk from './fixtures/token-ok.json';
 import eventsSinglePage from './fixtures/events-single-page.json';
+import error403 from './fixtures/error-403.json';
 import error404 from './fixtures/error-404.json';
+import error429 from './fixtures/error-429.json';
 import { createGoogleCalendarClient, GoogleCalendarError } from './google-client';
 import { generateTestServiceAccountKey } from './testing';
 
@@ -83,5 +85,31 @@ describe('the Google Calendar client, against recorded responses', () => {
 
     expect(error).toBeInstanceOf(GoogleCalendarError);
     expect(error).toMatchObject({ status: 404, reason: 'notFound' });
+  });
+
+  it.each([
+    [403, error403, 'rateLimitExceeded'],
+    [429, error429, 'rateLimitExceeded'],
+  ])('reports a recorded %i as an error carrying the status and reason', async (status, body, reason) => {
+    const { fetch } = stubFetch([{ json: tokenOk }, { status, json: body }]);
+
+    const error = await client(fetch).listEvents(WINDOW).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(GoogleCalendarError);
+    expect(error).toMatchObject({ status, reason });
+  });
+
+  it('reports an answer that is not JSON as an error, not as an empty calendar', async () => {
+    let calls = 0;
+    const fetch = (async () => {
+      calls += 1;
+      return calls === 1
+        ? new Response(JSON.stringify(tokenOk), { status: 200 })
+        : new Response('<html>Bad gateway</html>', { status: 200, headers: { 'Content-Type': 'text/html' } });
+    }) as typeof globalThis.fetch;
+
+    const error = await client(fetch).listEvents(WINDOW).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(GoogleCalendarError);
   });
 });

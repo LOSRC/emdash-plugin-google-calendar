@@ -90,8 +90,16 @@ export function createGoogleCalendarClient(options: GoogleCalendarClientOptions)
       const response = await options.fetch(`${EVENTS_URL}/${encodeURIComponent(options.calendarId)}/events?${query}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const body = (await readJson(response, 'Google Calendar')) as { items?: RawEvent[] };
-      return body?.items ?? [];
+      const body = await readJson(response, 'Google Calendar');
+      // A 200 that is not an events list must not pass for an empty calendar and wipe the stored copy.
+      if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+        throw new GoogleCalendarError('Google Calendar answered something that was not an events list.', response.status, '');
+      }
+      const { items } = body as { items?: unknown };
+      if (items !== undefined && !Array.isArray(items)) {
+        throw new GoogleCalendarError('Google Calendar answered something that was not an events list.', response.status, '');
+      }
+      return (items ?? []) as RawEvent[];
     },
   };
 }

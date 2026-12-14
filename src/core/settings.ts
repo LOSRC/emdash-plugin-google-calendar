@@ -17,6 +17,10 @@ export interface SettingNames {
   pullIntervalEnv?: string;
   /** The IANA time zone events are shown in, for example `Europe/London`. Required. Default `GOOGLE_CALENDAR_TIME_ZONE`. */
   timeZoneEnv?: string;
+  /** Failures in a row before the alert email goes. Default `GOOGLE_CALENDAR_FAILURE_THRESHOLD`. */
+  failureThresholdEnv?: string;
+  /** Where the alert email goes. Optional: with no address set the alert is skipped. Default `GOOGLE_CALENDAR_ALERT_EMAIL`. */
+  alertEmailEnv?: string;
 }
 
 export const DEFAULT_SETTING_NAMES = {
@@ -26,6 +30,8 @@ export const DEFAULT_SETTING_NAMES = {
   daysAheadEnv: 'GOOGLE_CALENDAR_DAYS_AHEAD',
   pullIntervalEnv: 'GOOGLE_CALENDAR_PULL_INTERVAL_MINUTES',
   timeZoneEnv: 'GOOGLE_CALENDAR_TIME_ZONE',
+  failureThresholdEnv: 'GOOGLE_CALENDAR_FAILURE_THRESHOLD',
+  alertEmailEnv: 'GOOGLE_CALENDAR_ALERT_EMAIL',
 } as const satisfies Required<SettingNames>;
 
 /** Used when the variable is unset or unusable. */
@@ -34,6 +40,8 @@ export const MAX_DAYS_AHEAD = 365;
 export const DEFAULT_PULL_INTERVAL_MINUTES = 15;
 /** An every-N-minutes cron schedule needs N within the hour. */
 export const MAX_PULL_INTERVAL_MINUTES = 59;
+export const DEFAULT_FAILURE_THRESHOLD = 3;
+export const MAX_FAILURE_THRESHOLD = 1000;
 
 export type WorkerEnv = Record<string, unknown>;
 
@@ -59,6 +67,10 @@ export function pullIntervalMinutes(names: SettingNames, env: WorkerEnv): number
 export interface Settings {
   timeZone: string;
   daysAhead: number;
+  /** Consecutive failed pulls at which the alert email is sent. */
+  failureThreshold: number;
+  /** Who the alert goes to; absent when not set. */
+  alertEmail?: string;
   /** Present when the plugin signs in to Google itself; absent when a client is supplied. */
   credentials?: { calendarId: string; email: string; privateKey: string };
 }
@@ -95,6 +107,8 @@ export function readSettings(names: SettingNames, env: WorkerEnv, needCredential
     settings: {
       timeZone,
       daysAhead: wholeNumber(env[name('daysAheadEnv')], DEFAULT_DAYS_AHEAD, MAX_DAYS_AHEAD),
+      failureThreshold: wholeNumber(env[name('failureThresholdEnv')], DEFAULT_FAILURE_THRESHOLD, MAX_FAILURE_THRESHOLD),
+      ...(text(env[name('alertEmailEnv')]) ? { alertEmail: text(env[name('alertEmailEnv')]) } : {}),
       ...(credentials ? { credentials } : {}),
     },
   };

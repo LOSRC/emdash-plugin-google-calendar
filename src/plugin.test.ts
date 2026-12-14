@@ -62,6 +62,8 @@ describe('a cron run', () => {
       ],
       lastSuccessAt: NOW.toISOString(),
       timeZone: 'Europe/London',
+      failureCount: 0,
+      lastError: null,
     });
   });
 
@@ -106,7 +108,8 @@ describe('a cron run', () => {
     calendar.failNextWith(new Error('Google Calendar answered 500.'));
     await expect(cron()).resolves.toBeUndefined();
 
-    expect(memory.state()).toEqual(before);
+    // The copy and its time stay; what a failure adds is covered in failures.test.ts.
+    expect(memory.state()).toMatchObject({ events: before?.events, lastSuccessAt: before?.lastSuccessAt });
   });
 
   it('is a reported failure, not a throw, when a required variable is missing', async () => {

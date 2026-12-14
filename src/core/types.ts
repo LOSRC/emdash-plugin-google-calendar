@@ -54,4 +54,15 @@ export interface CalendarState {
   lastSuccessAt: string | null;
   /** The time zone the copy was pulled in; the reader needs it to tell when an all-day event is over. */
   timeZone: string | null;
+  /** Pulls that have failed in a row; 0 or absent after a success. Absent in a copy stored before failures were counted. */
+  failureCount?: number;
+  /** The latest failure, kept until a pull succeeds; null or absent when the last pull worked. */
+  lastError?: PullError | null;
+}
+
+/** Why the latest pull failed. Holds no secret: it is what Google's error, or the plugin's own, said. */
+export interface PullError {
+  message: string;
+  /** ISO time of the failed pull. */
+  at: string;
 }

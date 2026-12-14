@@ -98,7 +98,15 @@ export function createFakeCalendarClient(initial: RawEvent[] = []): FakeCalendar
 // The in-memory plugin context
 // ---------------------------------------------------------------------------------------------
 
+export interface SentEmail {
+  to: string;
+  subject: string;
+  text: string;
+}
+
 export interface MemoryContextOptions {
+  /** Gives the context an email provider that records what is sent. Without it `ctx.email` is undefined, as on a site with no provider. */
+  email?: boolean;
   /** Answers every `ctx.http.fetch`. Without it the context has no `http`, as a plugin without `network:request`. */
   http?: (url: string, init?: RequestInit) => Promise<{ status?: number; json: unknown }>;
 }
@@ -117,6 +125,10 @@ export interface MemoryContext {
   readonly requests: { url: string; init: RequestInit | undefined }[];
   /** Make the next `ctx.cron.schedule` reject. */
   failScheduling(error: Error): void;
+  /** Every email sent through `ctx.email`, in order. */
+  readonly sent: SentEmail[];
+  /** Make the next `ctx.email.send` reject. */
+  failSending(error: Error): void;
 }
 
 /** A plugin context held in memory: storage, kv with revisions (as the host's), cron, log and optionally http. */
@@ -128,6 +140,8 @@ export function createMemoryContext(options: MemoryContextOptions = {}): MemoryC
   const requests: { url: string; init: RequestInit | undefined }[] = [];
   const tasks = new Map<string, string>();
   let schedulingFailure: Error | null = null;
+  let sendingFailure: Error | null = null;
+  const sent: SentEmail[] = [];
 
   const record = (level: string) => (message: string, data?: unknown) => {
     logged.push(`${level}: ${message}${data === undefined ? '' : ` ${data instanceof Error ? data.message : JSON.stringify(data)}`}`);
@@ -174,6 +188,18 @@ export function createMemoryContext(options: MemoryContextOptions = {}): MemoryC
     },
     log: { info: record('info'), warn: record('warn'), error: record('error') },
   };
+  if (options.email) {
+    ctx.email = {
+      async send(message) {
+        if (sendingFailure) {
+          const error = sendingFailure;
+          sendingFailure = null;
+          throw error;
+        }
+        sent.push({ ...message });
+      },
+    };
+  }
   if (options.http) {
     const answer = options.http;
     ctx.http = {
@@ -195,6 +221,10 @@ export function createMemoryContext(options: MemoryContextOptions = {}): MemoryC
     requests,
     failScheduling(error) {
       schedulingFailure = error;
+    },
+    sent,
+    failSending(error) {
+      sendingFailure = error;
     },
   };
 }
