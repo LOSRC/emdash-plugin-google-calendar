@@ -2,7 +2,7 @@
 
 A native [EmDash](https://emdashcms.com) plugin that reads a Google Calendar through a service account, keeps the coming events in plugin storage, and gives the site a reader for them. When Google fails, the last good copy stays.
 
-Status: the pull, the failure alert, cache refresh, paging, time zones and all-day events, and plain-text descriptions are in.
+Status: the pull, the failure alert, cache refresh, paging, time zones and all-day events, plain-text descriptions and the admin page are in.
 
 ## What it does
 
@@ -10,7 +10,7 @@ Status: the pull, the failure alert, cache refresh, paging, time zones and all-d
 - Stores the normalised events (title, start, end, all-day flag, location, description) with the time of the last successful pull. Every event the calendar returns is stored: nothing is filtered. If any page fails, the whole pull fails and the last good copy stays.
 - Writes a timed event's start and end as an ISO time in the configured time zone, with that zone's offset at that moment (`2027-03-29T18:30:00+01:00`), so a weekly 18:30 class is 18:30 either side of a clock change. An all-day event keeps its dates (`2026-12-25`) and Google's **exclusive** end: a single day on 25 December ends `2026-12-26`, a three-day event from the 25th ends `2026-12-28`.
 - Turns an HTML description into plain text: tags dropped, `<br>`, paragraphs and list items become line breaks, a link `<a href="U">T</a>` becomes `T (U)` (just `U` when T is empty or the same as U), only for http, https and mailto addresses (any other link, `javascript:` or a relative path, keeps its text alone), entities decoded, `<script>` and `<style>` removed with their content. A `<` with no closing `>` stays as text. The result is **plain text, not sanitised markup**: it can still contain `<` and `&` (an escaped `&lt;script&gt;` comes out as the text `<script>`). Render it escaped (Astro's `{description}` does this) and never put it in `set:html`.
-- Pulls on the `cron` hook, about every 15 minutes (see "What the site needs" below: the Worker must have a cron trigger), and on an admin-only "pull now" route.
+- Pulls on the `cron` hook, about every 15 minutes (see "What the site needs" below: the Worker must have a cron trigger), and on demand from an admin page with a "Pull now" button (an admin-only route behind it).
 - Exposes `getUpcomingEvents()`, which returns the stored events that have not finished, and the last-success time.
 
 ## Cache refresh
@@ -105,6 +105,24 @@ const { events, lastSuccessAt } = await getUpcomingEvents();
 Finished events are dropped when read. A timed event is over at its end; an all-day event is over once its end date (Google's end is exclusive) has come, in the time zone the copy was pulled in. `lastSuccessAt` is null before the first pull.
 
 An event is `{ title, start, end, allDay, location, description }`. For a timed event `start` and `end` are ISO times with an offset in the configured zone; for an all-day event they are `yyyy-mm-dd` dates and `end` is exclusive.
+
+## Admin page
+
+The admin has a **Google Calendar** page (in the sidebar; `/_emdash/admin/plugins/google-calendar/calendar`) so the site owner can refresh the calendar without waiting for the next scheduled pull. It shows:
+
+- when the calendar was last pulled, in words and as a date and time ("5 minutes ago (14 Dec 2026, 11:55)"), or that it never has been;
+- how many events are stored;
+- the reason the last pull failed, when it did, how many have failed in a row, and that the site keeps showing the events from the last good pull;
+- a **Pull now** button. It runs the same pull as the schedule and says "Done" with the event count, or the error. If a pull is already running it says "A pull is already running, try again in a moment." The page then reads the status again, so a failed pull's reason appears at once.
+
+It is a React page (`./admin`, built into `dist/admin` with the rest of the package; React and `emdash/plugin-utils` are the host's, not bundled), plain HTML and a small scoped stylesheet with no component library, like the Appearance plugin's. It calls two private routes with `apiFetch`:
+
+- `POST .../google-calendar/status` answers `{ lastSuccessAt, eventCount, failureCount, lastError }`: counts and times only, never the events. It changes nothing.
+- `POST .../google-calendar/pull-now`, below.
+
+Both need the `plugins:manage` permission, which in EmDash 1.7.1 is **Admin** level: an Editor can open the page (EmDash 1.7.1 has no per-page role filter for a plugin's pages) but is told they do not have access.
+
+The pure part of the page (how times, counts and failures read) is in `src/admin/status.ts`; its tests (`src/admin/status.test.ts`) call those functions directly, since the page itself is not rendered in a browser by this package's tests.
 
 ## Pull now
 

@@ -10,10 +10,11 @@ import { TimeoutError, withTimeout } from './core/timeout';
 import { alertEmail, calendarId, failureThreshold, pullIntervalMinutes, readSettings, readTimeZone, resolveName, type SettingNames } from './core/settings';
 import { PURGE_ID, STATE_ID, STORAGE_COLLECTION } from './core/storage-keys';
 import type { CalendarClient, CalendarState } from './core/types';
+import { describeState, type CalendarStatus } from './core/status';
 import { purgeWorkerCache, readWorkerEnv } from './emdash/workers';
+import { ADMIN_ENTRY, ADMIN_PAGES, PLUGIN_ID } from './constants';
 
-/** The plugin's id: an unscoped kebab-case name, also the URL segment under `/_emdash/api/plugins/`. */
-export const PLUGIN_ID = 'google-calendar';
+export { PLUGIN_ID };
 /** Kept equal to package.json's version (a test checks). */
 export const PLUGIN_VERSION = '0.1.0';
 
@@ -216,6 +217,10 @@ export function buildPluginDefinition(options: GoogleCalendarPluginOptions, hook
     capabilities: ['network:request', 'email:send'] as ('network:request' | 'email:send')[],
     allowedHosts: ['oauth2.googleapis.com', 'www.googleapis.com'],
     storage: { [STORAGE_COLLECTION]: { indexes: [] as string[] } },
+    admin: {
+      entry: ADMIN_ENTRY,
+      pages: ADMIN_PAGES.map((page) => ({ ...page })),
+    },
     hooks: {
       // Runs once per environment database, and a throw disables the plugin: it must never throw.
       'plugin:activate': {
@@ -231,6 +236,13 @@ export function buildPluginDefinition(options: GoogleCalendarPluginOptions, hook
       },
     },
     routes: {
+      // What the admin page shows: when the last pull worked, how many events are stored and the latest
+      // failure. Private and for admins like "pull now": EmDash 1.7.1's `plugins:manage` is Admin-level.
+      status: {
+        methods: ['POST' as const],
+        permission: 'plugins:manage' as const,
+        handler: async (ctx: RouteContextLike): Promise<CalendarStatus> => describeState(await documentStore<CalendarState>(ctx, STATE_ID).read()),
+      },
       // The same pull, on demand, for tests and for Rob. Private: EmDash only lets a signed-in caller with
       // this permission, or an `admin`-scoped token, reach it.
       'pull-now': {

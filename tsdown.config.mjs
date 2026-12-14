@@ -9,11 +9,15 @@ export default defineConfig({
     index: 'src/index.ts',
     'core/index': 'src/core/index.ts',
     'core/testing': 'src/core/testing.ts',
+    'admin/index': 'src/admin/index.tsx',
   },
   format: 'esm',
   platform: 'neutral',
   dts: true,
   clean: true,
-  // Host-owned: the site provides these, and /core never imports them.
-  deps: { neverBundle: ['emdash', 'cloudflare:workers'] },
+  // Host-owned: the site provides these, and /core never imports them. The admin page imports React
+  // and `emdash/plugin-utils`, which the admin bundle already has, so they must not be bundled twice.
+  deps: { neverBundle: ['emdash', 'emdash/plugin-utils', 'cloudflare:workers', 'react', 'react/jsx-runtime'] },
+  // The admin page is JSX, compiled with the automatic runtime (imports `react/jsx-runtime`).
+  inputOptions: { transform: { jsx: { runtime: 'automatic' } } },
 });

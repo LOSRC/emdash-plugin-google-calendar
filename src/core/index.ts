@@ -14,6 +14,8 @@ export { runPull } from './pull';
 export type { PullInput, PullResult, StateStore } from './pull';
 export { readUpcoming } from './reader';
 export type { UpcomingEvents } from './reader';
+export { describeState } from './status';
+export type { CalendarStatus } from './status';
 export { DEFAULT_SETTING_NAMES } from './settings';
 export type { SettingNames } from './settings';
 export type { CalendarClient, CalendarState, EventWindow, NormalisedEvent, PullError, RawEvent } from './types';

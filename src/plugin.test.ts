@@ -53,7 +53,8 @@ function setup(
   const definition = buildPluginDefinition(options, { client: calendar, readEnv: async () => env, now: () => NOW, purge, ...hooks });
   const cron = () => definition.hooks.cron.handler({ name: 'pull', scheduledAt: NOW.toISOString() }, memory.ctx);
   const pullNow = () => definition.routes['pull-now'].handler({ ...memory.ctx, input: undefined });
-  return { calendar, memory, definition, cron, pullNow, purges, cache };
+  const status = () => definition.routes.status.handler({ ...memory.ctx, input: undefined });
+  return { calendar, memory, definition, cron, pullNow, status, purges, cache };
 }
 
 describe('a cron run', () => {
@@ -770,6 +771,67 @@ describe('the "pull now" route', () => {
 
     expect(error).toBeInstanceOf(PluginRouteError);
     expect((error as PluginRouteError).status).toBe(409);
+  });
+});
+
+describe('the status route', () => {
+  it('is private, POST-only and for admins, like "pull now"', () => {
+    const { definition } = setup();
+    const route = definition.routes.status as { public?: boolean; methods: string[]; permission: string };
+    expect(route.public).not.toBe(true);
+    expect(route.methods).toEqual(['POST']);
+    expect(route.permission).toBe('plugins:manage');
+  });
+
+  it('answers that nothing has been pulled before the first pull', async () => {
+    const { status } = setup();
+    await expect(status()).resolves.toEqual({ lastSuccessAt: null, eventCount: 0, failureCount: 0, lastError: null });
+  });
+
+  it('answers the last success and how many events are stored, never the events themselves', async () => {
+    const { calendar, pullNow, status } = setup();
+    calendar.setEvents([
+      timed('Beginners', '2026-12-15T18:30:00Z', '2026-12-15T20:00:00Z', { description: 'Bring a mat' }),
+      timed('Intermediate', '2026-12-16T18:30:00Z', '2026-12-16T20:00:00Z'),
+    ]);
+    await pullNow();
+
+    await expect(status()).resolves.toEqual({ lastSuccessAt: NOW.toISOString(), eventCount: 2, failureCount: 0, lastError: null });
+  });
+
+  it('answers the latest error after a failed pull, with the last good copy still counted', async () => {
+    const { calendar, pullNow, status } = setup();
+    calendar.setEvents([timed('Beginners', '2026-12-15T18:30:00Z', '2026-12-15T20:00:00Z')]);
+    await pullNow();
+    calendar.failNextWith(new Error('Google Calendar answered 404 (notFound).'));
+    await pullNow().catch(() => undefined);
+
+    await expect(status()).resolves.toEqual({
+      lastSuccessAt: NOW.toISOString(),
+      eventCount: 1,
+      failureCount: 1,
+      lastError: { message: 'Google Calendar answered 404 (notFound).', at: NOW.toISOString() },
+    });
+  });
+
+  it('does not pull, store or purge anything', async () => {
+    const { calendar, memory, status, purges } = setup();
+    calendar.setEvents([timed('Beginners', '2026-12-15T18:30:00Z', '2026-12-15T20:00:00Z')]);
+
+    await status();
+
+    expect(memory.state()).toBeNull();
+    expect(purges).toEqual([]);
+  });
+});
+
+describe('the admin page declaration', () => {
+  it('names the admin module and the page on the definition', () => {
+    const { definition } = setup();
+    expect(definition.admin).toEqual({
+      entry: '@losrc/emdash-plugin-google-calendar/admin',
+      pages: [{ path: '/calendar', label: 'Google Calendar', icon: 'calendar' }],
+    });
   });
 });
 
