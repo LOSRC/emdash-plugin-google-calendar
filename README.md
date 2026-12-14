@@ -120,13 +120,13 @@ It is a React page (`./admin`, built into `dist/admin` with the rest of the pack
 - `POST .../google-calendar/status` answers `{ lastSuccessAt, eventCount, failureCount, lastError }`: counts and times only, never the events. It changes nothing.
 - `POST .../google-calendar/pull-now`, below.
 
-Both need the `plugins:manage` permission, which in EmDash 1.7.1 is **Admin** level: an Editor can open the page (EmDash 1.7.1 has no per-page role filter for a plugin's pages) but is told they do not have access.
+`status` needs `settings:read` and `pull-now` needs `content:publish_any`. In EmDash 1.7.1 both are **Editor** level, so the site's editor can see the page and press Pull now; Authors, Contributors and Subscribers can open the page (EmDash 1.7.1 has no per-page role filter for a plugin's pages) but are told they do not have access.
 
 The pure part of the page (how times, counts and failures read) is in `src/admin/status.ts`; its tests (`src/admin/status.test.ts`) call those functions directly, since the page itself is not rendered in a browser by this package's tests.
 
 ## Pull now
 
-`POST /_emdash/api/plugins/google-calendar/pull-now` runs the same pull as the cron task and answers `{ eventCount, lastSuccessAt }`. It needs the `plugins:manage` permission (a signed-in admin) or an `admin`-scoped API token. A pull that fails answers an error with the reason; one that finds another pull running answers 409. Pulls never overlap: the run lock is held in `ctx.kv`, and a second caller while a pull runs is refused (409); the cron runs it again next time.
+`POST /_emdash/api/plugins/google-calendar/pull-now` runs the same pull as the cron task and answers `{ eventCount, lastSuccessAt }`. It needs the `content:publish_any` permission (a signed-in Editor or Admin) or an `admin`-scoped API token. A pull that fails answers an error with the reason; one that finds another pull running answers 409. Pulls never overlap: the run lock is held in `ctx.kv`, and a second caller while a pull runs is refused (409); the cron runs it again next time.
 
 ## For tests: `core/testing` and hooks
 

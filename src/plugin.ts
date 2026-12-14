@@ -237,17 +237,17 @@ export function buildPluginDefinition(options: GoogleCalendarPluginOptions, hook
     },
     routes: {
       // What the admin page shows: when the last pull worked, how many events are stored and the latest
-      // failure. Private and for admins like "pull now": EmDash 1.7.1's `plugins:manage` is Admin-level.
+      // failure. Private: `settings:read` is Editor-level in EmDash 1.7.1, so the site's editor sees it.
       status: {
         methods: ['POST' as const],
-        permission: 'plugins:manage' as const,
+        permission: 'settings:read' as const,
         handler: async (ctx: RouteContextLike): Promise<CalendarStatus> => describeState(await documentStore<CalendarState>(ctx, STATE_ID).read()),
       },
-      // The same pull, on demand, for tests and for Rob. Private: EmDash only lets a signed-in caller with
-      // this permission, or an `admin`-scoped token, reach it.
+      // The same pull, on demand: the admin page's Pull now button. Private: `content:publish_any` is
+      // Editor-level in EmDash 1.7.1, so the site's editor can press it; a pull only reads the calendar.
       'pull-now': {
         methods: ['POST' as const],
-        permission: 'plugins:manage' as const,
+        permission: 'content:publish_any' as const,
         handler: async (ctx: RouteContextLike): Promise<{ eventCount: number; lastSuccessAt: string }> => {
           const outcome = await performPull(ctx, hooks, options);
           if (outcome.status === 'busy') throw PluginRouteError.conflict(BUSY);

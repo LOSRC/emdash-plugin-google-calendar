@@ -739,7 +739,7 @@ describe('the "pull now" route', () => {
     const route = definition.routes['pull-now'] as { public?: boolean; methods: string[]; permission: string };
     expect(route.public).not.toBe(true);
     expect(route.methods).toEqual(['POST']);
-    expect(route.permission).toBe('plugins:manage');
+    expect(route.permission).toBe('content:publish_any');
   });
 
   it('runs the same pull and answers with a summary', async () => {
@@ -780,7 +780,7 @@ describe('the status route', () => {
     const route = definition.routes.status as { public?: boolean; methods: string[]; permission: string };
     expect(route.public).not.toBe(true);
     expect(route.methods).toEqual(['POST']);
-    expect(route.permission).toBe('plugins:manage');
+    expect(route.permission).toBe('settings:read');
   });
 
   it('answers that nothing has been pulled before the first pull', async () => {
