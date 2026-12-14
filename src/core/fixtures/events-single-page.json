@@ -1,43 +1,517 @@
 {
   "kind": "calendar#events",
-  "etag": "\"p33example\"",
-  "summary": "Teaching",
-  "updated": "2026-12-14T09:00:00.000Z",
+  "etag": "\"p33fpftmuvf99g0o\"",
+  "summary": "Yoga Classes",
+  "description": "",
+  "updated": "2026-12-14T13:08:11.706Z",
   "timeZone": "Europe/London",
   "accessRole": "reader",
   "defaultReminders": [],
-  "nextSyncToken": "CMD-example",
   "items": [
     {
       "kind": "calendar#event",
-      "id": "evt1_20261215T183000Z",
+      "etag": "\"3593356671973118\"",
+      "id": "2jgfgeh26r5lulvraasj645i99_20261214T191500Z",
       "status": "confirmed",
-      "htmlLink": "https://www.google.com/calendar/event?eid=example1",
-      "summary": "Beginners",
-      "description": "<b>Level 1</b><br>Bring a mat &amp; blocks",
-      "location": "Yogahome, 123 Example Rd, London N16 0AA",
-      "start": { "dateTime": "2026-12-15T18:30:00Z", "timeZone": "Europe/London" },
-      "end": { "dateTime": "2026-12-15T20:00:00Z", "timeZone": "Europe/London" },
-      "recurringEventId": "evt1",
-      "originalStartTime": { "dateTime": "2026-12-15T18:30:00Z", "timeZone": "Europe/London" }
+      "htmlLink": "https://www.google.com/calendar/event?eid=MmpnZmdlaDI2cjVsdWx2cmFhc2o2NDVpOTlfMjAyNjEyMTRUMTkxNTAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2022-10-15T07:39:14.000Z",
+      "updated": "2026-12-07T21:18:55.986Z",
+      "summary": "Yogahome - Stoke Newington",
+      "description": "Iyengar yoga all levels. Click <a href=\"https://yogahome.com/schedule/\" target=\"_blank\">here</a> to book.",
+      "location": "Yogahome, 14 Allen Rd, London N16 8SD, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-14T19:15:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-14T20:30:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "2jgfgeh26r5lulvraasj645i99_R20260323T191500",
+      "originalStartTime": {
+        "dateTime": "2026-12-14T19:15:00Z",
+        "timeZone": "Europe/London"
+      },
+      "transparency": "transparent",
+      "iCalUID": "2jgfgeh26r5lulvraasj645i99_R20260323T191500@google.com",
+      "sequence": 3,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
     },
     {
       "kind": "calendar#event",
-      "id": "evt2",
+      "etag": "\"3593496590209470\"",
+      "id": "0quehtul68oph4og84rh9agjp4_20261215T124500Z",
       "status": "confirmed",
-      "htmlLink": "https://www.google.com/calendar/event?eid=example2",
-      "summary": "Winter retreat",
-      "location": "The Barn, Example Lane",
-      "start": { "date": "2026-12-25" },
-      "end": { "date": "2026-12-26" }
+      "htmlLink": "https://www.google.com/calendar/event?eid=MHF1ZWh0dWw2OG9waDRvZzg0cmg5YWdqcDRfMjAyNjEyMTVUMTI0NTAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2026-09-25T09:04:31.000Z",
+      "updated": "2026-12-08T16:44:55.104Z",
+      "summary": "Iyengar Yoga London - Maida Vale",
+      "description": "Open level class. Click <a href=\"https://iyengaryogalondon.co.uk/full-timetable/\">here</a> to book.",
+      "location": "Iyengar Yoga London, 223a Randolph Ave., London W9 1NL, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-15T12:45:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-15T14:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "0quehtul68oph4og84rh9agjp4",
+      "originalStartTime": {
+        "dateTime": "2026-12-15T12:45:00Z",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "0quehtul68oph4og84rh9agjp4@google.com",
+      "sequence": 0,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
     },
     {
       "kind": "calendar#event",
-      "id": "evt3",
+      "etag": "\"3593660267836702\"",
+      "id": "_61142gq38go32b9j6oo44b9k7134cba288sk2ba2750j8di48gq48di684_20261216T120000Z",
       "status": "confirmed",
-      "htmlLink": "https://www.google.com/calendar/event?eid=example3",
-      "start": { "dateTime": "2026-12-16T10:00:00Z", "timeZone": "Europe/London" },
-      "end": { "dateTime": "2026-12-16T11:00:00Z", "timeZone": "Europe/London" }
+      "htmlLink": "https://www.google.com/calendar/event?eid=XzYxMTQyZ3EzOGdvMzJiOWo2b280NGI5azcxMzRjYmEyODhzazJiYTI3NTBqOGRpNDhncTQ4ZGk2ODRfMjAyNjEyMTZUMTIwMDAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2023-01-04T08:30:04.000Z",
+      "updated": "2026-12-09T15:28:53.918Z",
+      "summary": "Yogahome - Stoke Newington",
+      "description": "Iyengar yoga all levels. Click <a href=\"https://yogahome.com/schedule/\" target=\"_blank\">here</a> to book.",
+      "location": "Yogahome, 14 Allen Rd, London N16 8SD, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-16T12:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-16T13:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "_61142gq38go32b9j6oo44b9k7134cba288sk2ba2750j8di48gq48di684_R20260401T110000",
+      "originalStartTime": {
+        "dateTime": "2026-12-16T12:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "_61142gq38go32b9j6oo44b9k7134cba288sk2ba2750j8di48gq48di684_R20260401T110000@google.com",
+      "sequence": 1,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3593844914532126\"",
+      "id": "41mj37qv1ilc2la95pt9h35g01_20261217T123000Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=NDFtajM3cXYxaWxjMmxhOTVwdDloMzVnMDFfMjAyNjEyMTdUMTIzMDAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2026-10-22T14:56:14.000Z",
+      "updated": "2026-12-10T17:07:37.266Z",
+      "summary": "North London Buddhist Centre - Holloway Road",
+      "description": "All levels Iyengar yoga class. Click <a href=\"https://www.northlondonyogaspace.com/whats-on\">here</a> to book.",
+      "location": "North London Buddhist Centre, 72 Holloway Rd, London N7 8JG, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-17T12:30:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-17T13:45:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "41mj37qv1ilc2la95pt9h35g01",
+      "originalStartTime": {
+        "dateTime": "2026-12-17T12:30:00Z",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "41mj37qv1ilc2la95pt9h35g01@google.com",
+      "sequence": 0,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3594016223634142\"",
+      "id": "3dntq8ptme4bm7gmh7hj4i75an_20261218T140000Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=M2RudHE4cHRtZTRibTdnbWg3aGo0aTc1YW5fMjAyNjEyMThUMTQwMDAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2026-09-25T09:06:29.000Z",
+      "updated": "2026-12-11T16:55:11.817Z",
+      "summary": "Iyengar Yoga London - Maida Vale",
+      "description": "Open level class. Click <a href=\"https://iyengaryogalondon.co.uk/full-timetable/\">here</a> to book.",
+      "location": "Iyengar Yoga London, 223a Randolph Ave., London W9 1NL, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-18T14:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-18T15:15:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "3dntq8ptme4bm7gmh7hj4i75an",
+      "originalStartTime": {
+        "dateTime": "2026-12-18T14:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "3dntq8ptme4bm7gmh7hj4i75an@google.com",
+      "sequence": 0,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3594139916898814\"",
+      "id": "3cfqs580sgd6vk23brovli4rbu_20261219T083000Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=M2NmcXM1ODBzZ2Q2dmsyM2Jyb3ZsaTRyYnVfMjAyNjEyMTlUMDgzMDAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2025-02-17T13:03:09.000Z",
+      "updated": "2026-12-12T10:05:58.449Z",
+      "summary": "Iyengar Yoga London - Maida Vale",
+      "description": "Livestream General. This class is for students who have a minimum of 2 years regular Iyengar yoga practice. Click <a href=\"https://iyengaryogalondon.co.uk/full-timetable/\" target=\"_blank\">here</a> to book.",
+      "location": "Online only",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-19T08:30:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-19T10:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "3cfqs580sgd6vk23brovli4rbu_R20261003T073000",
+      "originalStartTime": {
+        "dateTime": "2026-12-19T08:30:00Z",
+        "timeZone": "Europe/London"
+      },
+      "visibility": "public",
+      "iCalUID": "3cfqs580sgd6vk23brovli4rbu_R20261003T073000@google.com",
+      "sequence": 0,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3594171287124414\"",
+      "id": "34a2auu44ub91pa75esg0ik0tv_20261219T151500Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=MzRhMmF1dTQ0dWI5MXBhNzVlc2cwaWswdHZfMjAyNjEyMTlUMTUxNTAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2026-11-14T07:15:39.000Z",
+      "updated": "2026-12-12T14:27:23.562Z",
+      "summary": "Iyengar Yoga London -Maida Vale",
+      "description": "General level class. Click <a href=\"https://iyengaryogalondon.co.uk/full-timetable/\">here</a> to book.",
+      "location": "Iyengar Yoga London, 223a Randolph Ave., London W9 1NL, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-19T15:15:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-19T16:45:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "34a2auu44ub91pa75esg0ik0tv",
+      "originalStartTime": {
+        "dateTime": "2026-12-19T15:15:00Z",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "34a2auu44ub91pa75esg0ik0tv@google.com",
+      "sequence": 0,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3594379581047902\"",
+      "id": "5o6orjt1dvr0sc6tnvhctvu7lm_20261220T170000Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=NW82b3JqdDFkdnIwc2M2dG52aGN0dnU3bG1fMjAyNjEyMjBUMTcwMDAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2022-10-15T08:15:44.000Z",
+      "updated": "2026-12-13T19:23:10.523Z",
+      "summary": "Iyengar Yoga Institute South London",
+      "description": "General / beginners level class.",
+      "location": "Iyengar Yoga Institute South London, 470 New Cross Rd, London SE14 6TJ, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-20T17:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-20T18:30:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "5o6orjt1dvr0sc6tnvhctvu7lm_R20260419T160000",
+      "originalStartTime": {
+        "dateTime": "2026-12-20T17:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "5o6orjt1dvr0sc6tnvhctvu7lm_R20260419T160000@google.com",
+      "sequence": 1,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3593305456227134\"",
+      "id": "a346ndc2u5pma0rg1gapqsb543_20261221T100000Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=YTM0Nm5kYzJ1NXBtYTByZzFnYXBxc2I1NDNfMjAyNjEyMjFUMTAwMDAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2022-10-15T07:17:29.000Z",
+      "updated": "2026-12-07T14:12:08.113Z",
+      "summary": "Yogahome - Stoke Newington",
+      "description": "Iyengar yoga all levels. Click <a href=\"https://yogahome.com/schedule/\" target=\"_blank\">here</a> to book.",
+      "location": "Yogahome, 14 Allen Rd, London N16 8SD, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-21T10:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-21T11:30:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "a346ndc2u5pma0rg1gapqsb543_R20260323T100000",
+      "originalStartTime": {
+        "dateTime": "2026-12-21T10:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "a346ndc2u5pma0rg1gapqsb543_R20260323T100000@google.com",
+      "sequence": 8,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3593356671973118\"",
+      "id": "2jgfgeh26r5lulvraasj645i99_20261221T191500Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=MmpnZmdlaDI2cjVsdWx2cmFhc2o2NDVpOTlfMjAyNjEyMjFUMTkxNTAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2022-10-15T07:39:14.000Z",
+      "updated": "2026-12-07T21:18:55.986Z",
+      "summary": "Yogahome - Stoke Newington",
+      "description": "Iyengar yoga all levels. Click <a href=\"https://yogahome.com/schedule/\" target=\"_blank\">here</a> to book.",
+      "location": "Yogahome, 14 Allen Rd, London N16 8SD, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-21T19:15:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-21T20:30:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "2jgfgeh26r5lulvraasj645i99_R20260323T191500",
+      "originalStartTime": {
+        "dateTime": "2026-12-21T19:15:00Z",
+        "timeZone": "Europe/London"
+      },
+      "transparency": "transparent",
+      "iCalUID": "2jgfgeh26r5lulvraasj645i99_R20260323T191500@google.com",
+      "sequence": 3,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3593315173017822\"",
+      "id": "1ifln96bgaj7vgg9dl5lfnh2es",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=MWlmbG45NmJnYWo3dmdnOWRsNWxmbmgyZXMgY2FsZW5kYXItaWRAZw&ctz=Europe/London",
+      "created": "2026-12-07T15:33:06.000Z",
+      "updated": "2026-12-07T15:33:06.508Z",
+      "summary": " North London Buddhist Centre - Holloway Road",
+      "description": "Open level class. Click <a href=\"https://www.northlondonyogaspace.com/whats-on\">here</a> to book.",
+      "location": "North London Buddhist Centre, 72 Holloway Rd, London N7 8JG, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-22T10:15:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-22T11:30:00Z",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "1ifln96bgaj7vgg9dl5lfnh2es@google.com",
+      "sequence": 0,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3593496590209470\"",
+      "id": "0quehtul68oph4og84rh9agjp4_20261222T124500Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=MHF1ZWh0dWw2OG9waDRvZzg0cmg5YWdqcDRfMjAyNjEyMjJUMTI0NTAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2026-09-25T09:04:31.000Z",
+      "updated": "2026-12-08T16:44:55.104Z",
+      "summary": "Iyengar Yoga London - Maida Vale",
+      "description": "Open level class. Click <a href=\"https://iyengaryogalondon.co.uk/full-timetable/\">here</a> to book.",
+      "location": "Iyengar Yoga London, 223a Randolph Ave., London W9 1NL, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-22T12:45:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-22T14:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "0quehtul68oph4og84rh9agjp4",
+      "originalStartTime": {
+        "dateTime": "2026-12-22T12:45:00Z",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "0quehtul68oph4og84rh9agjp4@google.com",
+      "sequence": 0,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3593660267836702\"",
+      "id": "_61142gq38go32b9j6oo44b9k7134cba288sk2ba2750j8di48gq48di684_20261223T120000Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=XzYxMTQyZ3EzOGdvMzJiOWo2b280NGI5azcxMzRjYmEyODhzazJiYTI3NTBqOGRpNDhncTQ4ZGk2ODRfMjAyNjEyMjNUMTIwMDAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2023-01-04T08:30:04.000Z",
+      "updated": "2026-12-09T15:28:53.918Z",
+      "summary": "Yogahome - Stoke Newington",
+      "description": "Iyengar yoga all levels. Click <a href=\"https://yogahome.com/schedule/\" target=\"_blank\">here</a> to book.",
+      "location": "Yogahome, 14 Allen Rd, London N16 8SD, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-12-23T12:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-12-23T13:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "_61142gq38go32b9j6oo44b9k7134cba288sk2ba2750j8di48gq48di684_R20260401T110000",
+      "originalStartTime": {
+        "dateTime": "2026-12-23T12:00:00Z",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "_61142gq38go32b9j6oo44b9k7134cba288sk2ba2750j8di48gq48di684_R20260401T110000@google.com",
+      "sequence": 1,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
     }
   ]
 }

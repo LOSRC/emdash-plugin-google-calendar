@@ -5,6 +5,7 @@ import error403 from './fixtures/error-403.json';
 import error403RateLimit from './fixtures/error-403-rate-limit.json';
 import eventsPage1 from './fixtures/events-multi-page-1.json';
 import eventsPage2 from './fixtures/events-multi-page-2.json';
+import eventsPage3 from './fixtures/events-multi-page-3.json';
 import error404 from './fixtures/error-404.json';
 import error429 from './fixtures/error-429.json';
 import { createGoogleCalendarClient, GoogleCalendarError } from './google-client';
@@ -71,7 +72,7 @@ describe('the Google Calendar client, against recorded responses', () => {
 
     expect(list.method).toBe('GET');
     expect(list.url.origin + list.url.pathname).toBe('https://www.googleapis.com/calendar/v3/calendars/abc123%40group.calendar.google.com/events');
-    expect(list.headers.authorization).toBe('Bearer ya29.test-access-token');
+    expect(list.headers.authorization).toBe('Bearer REDACTED');
     expect(Object.fromEntries(list.url.searchParams)).toEqual({
       singleEvents: 'true',
       orderBy: 'startTime',
@@ -83,18 +84,22 @@ describe('the Google Calendar client, against recorded responses', () => {
   });
 
   it('follows nextPageToken to the last page, repeating every other parameter, and returns every event', async () => {
-    const { fetch, requests } = stubFetch([{ json: tokenOk }, { json: eventsPage1 }, { json: eventsPage2 }]);
+    const { fetch, requests } = stubFetch([{ json: tokenOk }, { json: eventsPage1 }, { json: eventsPage2 }, { json: eventsPage3 }]);
 
     const events = await client(fetch).listEvents(WINDOW);
 
-    expect(events).toEqual([...eventsPage1.items, ...eventsPage2.items]);
-    expect(requests.map((request) => request.url.host)).toEqual(['oauth2.googleapis.com', 'www.googleapis.com', 'www.googleapis.com']);
-    const [, first, second] = requests as [Recorded, Recorded, Recorded];
+    expect(events).toEqual([...eventsPage1.items, ...eventsPage2.items, ...eventsPage3.items]);
+    expect(events).toHaveLength(13);
+    expect(requests.map((request) => request.url.host)).toEqual(['oauth2.googleapis.com', 'www.googleapis.com', 'www.googleapis.com', 'www.googleapis.com']);
+    const [, first, second, third] = requests as [Recorded, Recorded, Recorded, Recorded];
     expect(first.url.searchParams.has('pageToken')).toBe(false);
     expect(second.url.searchParams.get('pageToken')).toBe(eventsPage1.nextPageToken);
+    expect(third.url.searchParams.get('pageToken')).toBe(eventsPage2.nextPageToken);
     const withoutToken = (url: URL) => Object.fromEntries([...url.searchParams].filter(([key]) => key !== 'pageToken'));
     expect(withoutToken(second.url)).toEqual(withoutToken(first.url));
+    expect(withoutToken(third.url)).toEqual(withoutToken(first.url));
     expect(second.headers.authorization).toBe(first.headers.authorization);
+    expect(third.headers.authorization).toBe(first.headers.authorization);
   });
 
   it('fails the whole listing when a later page fails, rather than returning part of it', async () => {

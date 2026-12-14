@@ -1,0 +1,52 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p33fpftmuvf99g0o\"",
+  "summary": "Yoga Classes",
+  "description": "",
+  "updated": "2026-12-14T13:08:11.706Z",
+  "timeZone": "Europe/London",
+  "accessRole": "reader",
+  "defaultReminders": [],
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3593356671973118\"",
+      "id": "2jgfgeh26r5lulvraasj645i99_20270329T181500Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=MmpnZmdlaDI2cjVsdWx2cmFhc2o2NDVpOTlfMjAyNzAzMjlUMTgxNTAwWiBjYWxlbmRhci1pZEBn&ctz=Europe/London",
+      "created": "2022-10-15T07:39:14.000Z",
+      "updated": "2026-12-07T21:18:55.986Z",
+      "summary": "Yogahome - Stoke Newington",
+      "description": "Iyengar yoga all levels. Click <a href=\"https://yogahome.com/schedule/\" target=\"_blank\">here</a> to book.",
+      "location": "Yogahome, 14 Allen Rd, London N16 8SD, UK",
+      "creator": {
+        "email": "organizer@example.com"
+      },
+      "organizer": {
+        "email": "calendar-id@group.calendar.google.com",
+        "displayName": "Yoga Classes",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2027-03-29T19:15:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2027-03-29T20:30:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "2jgfgeh26r5lulvraasj645i99_R20260323T191500",
+      "originalStartTime": {
+        "dateTime": "2027-03-29T19:15:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "transparency": "transparent",
+      "iCalUID": "2jgfgeh26r5lulvraasj645i99_R20260323T191500@google.com",
+      "sequence": 3,
+      "reminders": {
+        "useDefault": true
+      },
+      "eventType": "default"
+    }
+  ]
+}

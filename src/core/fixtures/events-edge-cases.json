@@ -1,0 +1,43 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p33example\"",
+  "summary": "Teaching",
+  "updated": "2026-12-14T09:00:00.000Z",
+  "timeZone": "Europe/London",
+  "accessRole": "reader",
+  "defaultReminders": [],
+  "nextSyncToken": "CMD-example",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "id": "evt1_20261215T183000Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=example1",
+      "summary": "Beginners",
+      "description": "<b>Level 1</b><br>Bring a mat &amp; blocks",
+      "location": "Yogahome, 123 Example Rd, London N16 0AA",
+      "start": { "dateTime": "2026-12-15T18:30:00Z", "timeZone": "Europe/London" },
+      "end": { "dateTime": "2026-12-15T20:00:00Z", "timeZone": "Europe/London" },
+      "recurringEventId": "evt1",
+      "originalStartTime": { "dateTime": "2026-12-15T18:30:00Z", "timeZone": "Europe/London" }
+    },
+    {
+      "kind": "calendar#event",
+      "id": "evt2",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=example2",
+      "summary": "Winter retreat",
+      "location": "The Barn, Example Lane",
+      "start": { "date": "2026-12-25" },
+      "end": { "date": "2026-12-26" }
+    },
+    {
+      "kind": "calendar#event",
+      "id": "evt3",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=example3",
+      "start": { "dateTime": "2026-12-16T10:00:00Z", "timeZone": "Europe/London" },
+      "end": { "dateTime": "2026-12-16T11:00:00Z", "timeZone": "Europe/London" }
+    }
+  ]
+}

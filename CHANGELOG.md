@@ -18,3 +18,5 @@
 - HTML links keep their address: `<a href="U">T</a>` is stored as `T (U)`, as `U` when T is empty or the same as U. Only http, https and mailto addresses are kept; any other link keeps its text alone.
 - README: what the host needs (a `triggers.crons` entry on the Worker, an email provider for alerts, the Worker variables and secrets).
 - For tests: the in-memory calendar takes a `pageSize` and `failNextWith(error, afterPages)`; `core` also exports `htmlToText` and `inTimeZone`.
+- A title or location typed with spaces at either end is stored without them (a real calendar has such a title).
+- Test fixtures: the token, events and 404 responses are now recorded from the real Google API (2026-12-14, scrubbed); the 403 and 429 ones and an all-day/untitled events list stay hand-written (see `src/core/fixtures/README.md`).
