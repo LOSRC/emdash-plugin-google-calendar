@@ -10,4 +10,11 @@
 - HTML in descriptions is stripped to plain text. The result is text, not safe markup: render it escaped, never with `set:html`. A `<` with no closing `>` stays as text.
 - The pull interval must divide the hour (1, 2, 3, 4, 5, 6, 10, 12, 15, 20 or 30 minutes); any other value falls back to 15.
 - The default for days ahead is 14.
+- Time limits: the cron hook has an explicit 30 s timeout (EmDash's default for a hook is 5 s, after which it abandons the handler) and activation an explicit 10 s. Each request to Google (sign-in and every events page) is given 8 s, the whole pull 15 s, the cache purge 5 s and the alert email 5 s; running out is a counted failure (recorded and alerted like any other, the last good copy kept). Activation also gives up on a registration that never answers, and never throws.
+- The purge-pending marker is written before the purge is attempted and cleared after it succeeds, so a run cut off between storing the events and purging retries on the next run.
+- A pull that fails on its configuration (a missing variable, an invalid time zone, no network access) still runs the cache refresh, the midnight purge and the pending retry, using the configured time zone when it is a real one and the stored copy's otherwise.
+- A 200 from events.list is an events list only if its `kind` is `calendar#events` or it has an `items` array; `{}` and the like are an error and no longer pass for an empty calendar. A `calendar#events` body with no `items` is an empty calendar.
+- The failure alert's subject and body name the site (from `ctx.site`: its name, else its host) and the calendar id.
+- HTML links keep their address: `<a href="U">T</a>` is stored as `T (U)`, as `U` when T is empty or the same as U. Only http, https and mailto addresses are kept; any other link keeps its text alone.
+- README: what the host needs (a `triggers.crons` entry on the Worker, an email provider for alerts, the Worker variables and secrets).
 - For tests: the in-memory calendar takes a `pageSize` and `failNextWith(error, afterPages)`; `core` also exports `htmlToText` and `inTimeZone`.

@@ -83,6 +83,27 @@ export function alertEmail(names: SettingNames, env: WorkerEnv): string | undefi
   return text(env[resolveName(names, 'alertEmailEnv')]);
 }
 
+/** The calendar id, from the environment; undefined when none is set. Read on its own so the alert can name the calendar of a pull that failed on its settings. */
+export function calendarId(names: SettingNames, env: WorkerEnv): string | undefined {
+  return text(env[resolveName(names, 'calendarIdEnv')]);
+}
+
+/** Whether `timeZone` is an IANA zone the runtime knows. */
+export function isTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The configured time zone when the environment names a real one; undefined when it is unset or not a zone. Read on its own so a pull that failed on its settings can still refresh the cache. */
+export function readTimeZone(names: SettingNames, env: WorkerEnv): string | undefined {
+  const zone = text(env[resolveName(names, 'timeZoneEnv')]);
+  return zone !== undefined && isTimeZone(zone) ? zone : undefined;
+}
+
 export interface Settings {
   timeZone: string;
   daysAhead: number;
@@ -115,9 +136,7 @@ export function readSettings(names: SettingNames, env: WorkerEnv, needCredential
     : undefined;
   if (missing.length > 0) return { ok: false, error: `Not set: ${missing.join(', ')}. Add them as Worker variables or secrets.` };
 
-  try {
-    new Intl.DateTimeFormat('en-GB', { timeZone });
-  } catch {
+  if (!isTimeZone(timeZone)) {
     return { ok: false, error: `${name('timeZoneEnv')} is not a time zone: "${timeZone}". Use an IANA name such as Europe/London.` };
   }
 

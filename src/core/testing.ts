@@ -135,6 +135,8 @@ export interface SentEmail {
 }
 
 export interface MemoryContextOptions {
+  /** What `ctx.site` holds. Default: a site called "Test Site" at https://test.example.com. */
+  site?: { name: string; url: string };
   /** Gives the context an email provider that records what is sent. Without it `ctx.email` is undefined, as on a site with no provider. */
   email?: boolean;
   /** Answers every `ctx.http.fetch`. Without it the context has no `http`, as a plugin without `network:request`. */
@@ -226,6 +228,7 @@ export function createMemoryContext(options: MemoryContextOptions = {}): MemoryC
         return [...tasks].map(([name, schedule]) => ({ name, schedule }));
       },
     },
+    site: options.site ?? { name: 'Test Site', url: 'https://test.example.com' },
     log: { info: record('info'), warn: record('warn'), error: record('error') },
   };
   if (options.email) {

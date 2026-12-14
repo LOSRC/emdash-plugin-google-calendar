@@ -6,7 +6,8 @@ import { eventsChanged, refreshCache, type PurgeState } from './core/cache-refre
 import type { PurgeTags } from './core/purge';
 import { recordFailure, runPull } from './core/pull';
 import { acquireRunLock } from './core/run-lock';
-import { alertEmail, failureThreshold, pullIntervalMinutes, readSettings, resolveName, type SettingNames } from './core/settings';
+import { TimeoutError, withTimeout } from './core/timeout';
+import { alertEmail, calendarId, failureThreshold, pullIntervalMinutes, readSettings, readTimeZone, resolveName, type SettingNames } from './core/settings';
 import { PURGE_ID, STATE_ID, STORAGE_COLLECTION } from './core/storage-keys';
 import type { CalendarClient, CalendarState } from './core/types';
 import { purgeWorkerCache, readWorkerEnv } from './emdash/workers';
@@ -18,6 +19,16 @@ export const PLUGIN_VERSION = '0.1.0';
 
 /** The cron task's name. */
 const PULL_TASK = 'pull';
+
+/**
+ * EmDash gives a hook 5 s unless it says otherwise, and abandons a handler that runs past it. A pull
+ * (up to 15 s), a purge (5 s) and an alert email (5 s) fit in 30 s, with room to record the failure.
+ */
+export const CRON_TIMEOUT_MS = 30_000;
+/** Activation only reads the environment and registers the task: short, and always settles before this. */
+export const ACTIVATE_TIMEOUT_MS = 10_000;
+/** Registration gives up before the host does, so activation returns instead of being cut off. */
+const REGISTRATION_TIMEOUT_MS = ACTIVATE_TIMEOUT_MS - 2000;
 
 /** Options the site passes in `astro.config`. Serialised into a virtual module: never put a secret here, only variable names. */
 export type GoogleCalendarPluginOptions = SettingNames;
@@ -91,9 +102,24 @@ async function performPull(ctx: PluginContextLike, hooks: GoogleCalendarPluginHo
           threshold: failureThreshold(names, env),
           to: alertEmail(names, env),
           toVariable: resolveName(names, 'alertEmailEnv'),
+          calendarId: calendarId(names, env),
+        });
+      const refresh = (timeZone: string, changed: boolean) =>
+        refreshCache({
+          now,
+          timeZone,
+          changed,
+          purge: hooks.purge ?? purgeWorkerCache,
+          store: documentStore<PurgeState>(ctx, PURGE_ID),
+          log: ctx.log,
         });
       const failConfiguration = async (error: string): Promise<PullOutcome> => {
-        await alert(await recordFailure(store, error, now, before?.timeZone ?? null));
+        const state = await recordFailure(store, error, now, before?.timeZone ?? null);
+        // The midnight purge and a pending retry do not depend on Google or on the settings that failed,
+        // only on knowing the time zone: the configured one when it is a real one, else the stored copy's.
+        const timeZone = readTimeZone(names, env) ?? before?.timeZone ?? undefined;
+        if (timeZone) await refresh(timeZone, false);
+        await alert(state);
         return fail(error);
       };
 
@@ -120,14 +146,7 @@ async function performPull(ctx: PluginContextLike, hooks: GoogleCalendarPluginHo
         daysAhead: settings.daysAhead,
         timeZone: settings.timeZone,
       });
-      await refreshCache({
-        now,
-        timeZone: settings.timeZone,
-        changed: result.ok && eventsChanged(before?.events ?? [], result.state.events),
-        purge: hooks.purge ?? purgeWorkerCache,
-        store: documentStore<PurgeState>(ctx, PURGE_ID),
-        log: ctx.log,
-      });
+      await refresh(settings.timeZone, result.ok && eventsChanged(before?.events ?? [], result.state.events));
       if (!result.ok) {
         await alert(result.state);
         return fail(result.error);
@@ -165,13 +184,24 @@ async function ensurePullTask(ctx: PluginContextLike, names: SettingNames, env: 
 
 /** Register the pull task on activation, with the interval the Worker environment gives (the default when it cannot be read). */
 async function registerPullTask(ctx: PluginContextLike, hooks: GoogleCalendarPluginHooks, names: SettingNames): Promise<void> {
-  let env: Record<string, unknown> = {};
   try {
-    env = await (hooks.readEnv ?? readWorkerEnv)();
+    // Bounded, so a host call that never answers is logged and left, not a handler the host cuts off.
+    await withTimeout(
+      REGISTRATION_TIMEOUT_MS,
+      () => new TimeoutError('The registration of the cron task did not finish in time.', REGISTRATION_TIMEOUT_MS),
+      async () => {
+        let env: Record<string, unknown> = {};
+        try {
+          env = await (hooks.readEnv ?? readWorkerEnv)();
+        } catch (error) {
+          ctx.log.warn('Google Calendar could not read the Worker environment; registering the default interval.', error);
+        }
+        await ensurePullTask(ctx, names, env);
+      },
+    );
   } catch (error) {
-    ctx.log.warn('Google Calendar could not read the Worker environment; registering the default interval.', error);
+    ctx.log.error('Google Calendar could not register its cron task', error);
   }
-  await ensurePullTask(ctx, names, env);
 }
 
 /**
@@ -189,9 +219,11 @@ export function buildPluginDefinition(options: GoogleCalendarPluginOptions, hook
     hooks: {
       // Runs once per environment database, and a throw disables the plugin: it must never throw.
       'plugin:activate': {
+        timeout: ACTIVATE_TIMEOUT_MS,
         handler: async (_event: unknown, ctx: PluginContextLike): Promise<void> => registerPullTask(ctx, hooks, options),
       },
       cron: {
+        timeout: CRON_TIMEOUT_MS,
         handler: async (event: { name: string; scheduledAt?: string }, ctx: PluginContextLike): Promise<void> => {
           if (event.name !== PULL_TASK) return;
           await performPull(ctx, hooks, options);

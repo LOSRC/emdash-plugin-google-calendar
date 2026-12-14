@@ -150,3 +150,78 @@ describe('the Google Calendar client, against recorded responses', () => {
     expect(error).toBeInstanceOf(GoogleCalendarError);
   });
 });
+
+describe('a request Google never answers', () => {
+  /** A fetch that never settles, as a hung connection does; it ignores the abort signal, so the client cannot lean on it. */
+  const hung = (() => new Promise<Response>(() => undefined)) as typeof globalThis.fetch;
+
+  it('fails the sign-in with a timeout error instead of waiting for ever', async () => {
+    const hungClient = createGoogleCalendarClient({
+      calendarId: 'abc123@group.calendar.google.com',
+      email: 'calendar-reader@test-project.iam.gserviceaccount.com',
+      privateKey,
+      fetch: hung,
+      now: () => NOW,
+      requestTimeoutMs: 25,
+    });
+
+    const error = await hungClient.listEvents(WINDOW).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(GoogleCalendarError);
+    expect((error as Error).message).toMatch(/sign-in did not answer within/i);
+    expect(error).toMatchObject({ reason: 'timeout' });
+  });
+
+  it('fails an events page with a timeout error, and passes the request an abort signal', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    let calls = 0;
+    const fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+      signals.push(init?.signal ?? undefined);
+      calls += 1;
+      if (calls === 1) return new Response(JSON.stringify(tokenOk), { status: 200 });
+      return new Promise<Response>(() => undefined);
+    }) as typeof globalThis.fetch;
+    const c = createGoogleCalendarClient({
+      calendarId: 'abc123@group.calendar.google.com',
+      email: 'calendar-reader@test-project.iam.gserviceaccount.com',
+      privateKey,
+      fetch,
+      now: () => NOW,
+      requestTimeoutMs: 25,
+    });
+
+    const error = await c.listEvents(WINDOW).catch((e: unknown) => e);
+
+    expect(error).toMatchObject({ reason: 'timeout' });
+    expect((error as Error).message).toMatch(/Google Calendar did not answer within/i);
+    expect(signals.every((signal) => signal instanceof AbortSignal)).toBe(true);
+    expect(signals[1]?.aborted).toBe(true);
+  });
+});
+
+describe('what counts as an events list', () => {
+  const answer = (body: unknown) => client(stubFetch([{ json: tokenOk }, { json: body }]).fetch).listEvents(WINDOW).catch((e: unknown) => e);
+
+  it('rejects a 200 with neither a calendar#events kind nor an items array', async () => {
+    const error = await answer({});
+
+    expect(error).toBeInstanceOf(GoogleCalendarError);
+    expect((error as Error).message).toMatch(/not an events list/i);
+  });
+
+  it('rejects a body that has other fields but no kind and no items', async () => {
+    expect(await answer({ summary: 'A calendar', nextSyncToken: 'x' })).toBeInstanceOf(GoogleCalendarError);
+  });
+
+  it('accepts a calendar#events body with no items as an empty calendar', async () => {
+    expect(await answer({ kind: 'calendar#events' })).toEqual([]);
+  });
+
+  it('accepts an items array without a kind', async () => {
+    expect(await answer({ items: [] })).toEqual([]);
+  });
+
+  it('rejects items that is not an array, even with the right kind', async () => {
+    expect(await answer({ kind: 'calendar#events', items: 'nope' })).toBeInstanceOf(GoogleCalendarError);
+  });
+});

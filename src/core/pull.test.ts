@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeCalendarClient } from './testing';
-import { runPull, type StateStore } from './pull';
+import { PULL_TIMEOUT_MS, runPull, type StateStore } from './pull';
 import type { CalendarState } from './types';
 
 const NOW = new Date('2026-12-14T12:00:00Z');
@@ -57,5 +57,41 @@ describe('a failed pull whose stored copy cannot be read', () => {
     const result = await runPull({ client, store: stateStore, now: NOW, daysAhead: 14, timeZone: 'Europe/London' });
 
     expect(result).toMatchObject({ ok: false, error: 'Google Calendar answered 500.' });
+  });
+});
+
+describe('a pull that never finishes', () => {
+  afterEach(() => vi.useRealTimers());
+  const hung = { listEvents: () => new Promise<never>(() => undefined) };
+
+  it('fails once the deadline passes, counting the failure and keeping the copy', async () => {
+    vi.useFakeTimers();
+    const { stateStore, held } = store(GOOD);
+
+    const result = runPull({ client: hung, store: stateStore, now: NOW, daysAhead: 14, timeZone: 'Europe/London' });
+    await vi.advanceTimersByTimeAsync(PULL_TIMEOUT_MS);
+
+    expect(await result).toMatchObject({ ok: false, error: expect.stringMatching(/did not finish within 15 s/) });
+    expect(held()).toMatchObject({ events: GOOD.events, lastSuccessAt: GOOD.lastSuccessAt, failureCount: 2 });
+  });
+
+  it('takes the deadline from its input', async () => {
+    vi.useFakeTimers();
+    const { stateStore } = store(null);
+
+    const result = runPull({ client: hung, store: stateStore, now: NOW, daysAhead: 14, timeZone: 'Europe/London', timeoutMs: 2000 });
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(await result).toMatchObject({ ok: false, error: expect.stringMatching(/within 2 s/) });
+  });
+
+  it('does not touch a pull that finishes in time', async () => {
+    vi.useFakeTimers();
+    const { stateStore } = store(null);
+
+    const result = await runPull({ client: createFakeCalendarClient(), store: stateStore, now: NOW, daysAhead: 14, timeZone: 'Europe/London' });
+
+    expect(result.ok).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

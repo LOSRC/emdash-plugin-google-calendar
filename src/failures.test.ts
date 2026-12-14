@@ -335,3 +335,178 @@ describe('a failed pull on its configuration', () => {
     expect(memory.state()?.failureCount).toBe(1);
   });
 });
+
+describe('a failed pull on its configuration still refreshes the cache', () => {
+  const beginners = timed('Beginners', '2026-12-20T18:30:00Z', '2026-12-20T20:00:00Z');
+  /** The environment a configuration failure leaves: everything but the private key, so the real client cannot start. */
+  const NO_KEY = { ...ENV, GOOGLE_CALENDAR_FAILURE_THRESHOLD: '9' };
+
+  /**
+   * One site with a clock the test moves. `healthy()` is a run with a fake client and a good
+   * environment (it seeds the stored copy, its zone and the last-purged date); `broken(env)` is a
+   * run with the real client and the environment given, which fails before it can ask Google.
+   */
+  function site(start: string) {
+    let now = new Date(start);
+    const memory = createMemoryContext();
+    const purges: string[][] = [];
+    let purgeFailure: Error | null = null;
+    const purge = async (tags: string[]) => {
+      purges.push(tags);
+      if (purgeFailure) throw purgeFailure;
+    };
+    const run = (hooks: GoogleCalendarPluginHooks) =>
+      buildPluginDefinition({}, { now: () => now, purge, ...hooks }).hooks.cron.handler({ name: 'pull' }, memory.ctx);
+    return {
+      memory,
+      purges,
+      healthy: (events: RawEvent[] = [beginners]) => run({ client: createFakeCalendarClient(events), readEnv: async () => ENV }),
+      broken: (env: Record<string, unknown>) => run({ readEnv: async () => env }),
+      at: (iso: string) => void (now = new Date(iso)),
+      failPurge: (error: Error | null) => void (purgeFailure = error),
+    };
+  }
+
+  it('runs the midnight purge when the time zone is readable, though a required variable is missing', async () => {
+    const s = site('2026-12-14T12:00:00Z');
+    await s.healthy();
+    s.purges.length = 0;
+    s.at('2026-12-15T00:05:00Z');
+
+    await s.broken(NO_KEY);
+
+    expect(s.memory.state()?.lastError?.message).toContain('GOOGLE_SERVICE_ACCOUNT_KEY');
+    expect(s.memory.state()?.failureCount).toBe(1);
+    expect(s.purges).toEqual([['google-calendar-events']]);
+  });
+
+  it('does not purge before midnight, as on any other run', async () => {
+    const s = site('2026-12-14T12:00:00Z');
+    await s.healthy();
+    s.purges.length = 0;
+    s.at('2026-12-14T23:30:00Z');
+
+    await s.broken(NO_KEY);
+
+    expect(s.purges).toEqual([]);
+  });
+
+  it('falls back to the stored copy\'s time zone when the time zone variable is missing', async () => {
+    const s = site('2026-12-14T12:00:00Z');
+    await s.healthy();
+    s.purges.length = 0;
+    s.at('2026-12-15T00:05:00Z');
+
+    await s.broken({});
+
+    expect(s.memory.state()?.failureCount).toBe(1);
+    expect(s.purges).toHaveLength(1);
+  });
+
+  it('falls back to the stored zone when the variable is not a time zone', async () => {
+    const s = site('2026-12-14T12:00:00Z');
+    await s.healthy();
+    s.purges.length = 0;
+    s.at('2026-12-15T00:05:00Z');
+
+    await s.broken({ ...NO_KEY, GOOGLE_CALENDAR_TIME_ZONE: 'Mars/Olympus' });
+
+    expect(s.purges).toHaveLength(1);
+  });
+
+  it('prefers the zone in the environment to the stored one', async () => {
+    const s = site('2026-12-14T12:00:00Z');
+    await s.healthy();
+    s.purges.length = 0;
+    // 13:30 UTC on the 14th is already the 15th in Sydney, still the 14th in London.
+    s.at('2026-12-14T13:30:00Z');
+
+    await s.broken({ ...NO_KEY, GOOGLE_CALENDAR_TIME_ZONE: 'Australia/Sydney' });
+
+    expect(s.purges).toHaveLength(1);
+  });
+
+  it('retries a pending purge while the configuration is broken', async () => {
+    const s = site('2026-12-14T12:00:00Z');
+    await s.healthy();
+    s.purges.length = 0;
+    s.failPurge(new Error('cache is down'));
+    await s.healthy([timed('Intermediate', '2026-12-21T18:30:00Z', '2026-12-21T20:00:00Z')]);
+    expect(s.purges).toHaveLength(1);
+    s.failPurge(null);
+
+    await s.broken(NO_KEY);
+
+    expect(s.memory.state()?.failureCount).toBe(1);
+    expect(s.purges).toHaveLength(2);
+  });
+
+  it('does nothing, and does not throw, when no time zone can be read at all', async () => {
+    const s = site('2026-12-14T12:00:00Z');
+
+    await expect(s.broken({})).resolves.toBeUndefined();
+
+    expect(s.memory.state()?.failureCount).toBe(1);
+    expect(s.purges).toEqual([]);
+  });
+
+  it('is refreshed for a pull that cannot start for want of network access, too', async () => {
+    const { privateKey } = await generateTestServiceAccountKey();
+    const s = site('2026-12-14T12:00:00Z');
+    await s.healthy();
+    s.purges.length = 0;
+    s.at('2026-12-15T00:05:00Z');
+
+    // The memory context has no `http`, as a plugin without network:request.
+    await s.broken({ ...ENV, GOOGLE_SERVICE_ACCOUNT_KEY: privateKey });
+
+    expect(s.memory.state()?.lastError?.message).toContain('network:request');
+    expect(s.purges).toHaveLength(1);
+  });
+});
+
+describe('the failure alert names the site and the calendar', () => {
+  it('has both in the subject and the body', async () => {
+    const { calendar, memory, cron } = setup({ ...ALERTING_ENV, GOOGLE_CALENDAR_FAILURE_THRESHOLD: '1' }, {}, {}, { email: true, site: { name: 'Paul Jackson Yoga', url: 'https://pauljackson.yoga' } });
+
+    calendar.failNextWith(new Error('Google Calendar answered 500.'));
+    await cron();
+
+    const [mail] = memory.sent;
+    expect(mail?.subject).toContain('Paul Jackson Yoga');
+    expect(mail?.subject).toContain('abc123@group.calendar.google.com');
+    expect(mail?.text).toContain('Paul Jackson Yoga');
+    expect(mail?.text).toContain('https://pauljackson.yoga');
+    expect(mail?.text).toContain('abc123@group.calendar.google.com');
+  });
+
+  it('names the calendar from the variable the options name', async () => {
+    const env = { ...ALERTING_ENV, GOOGLE_CALENDAR_FAILURE_THRESHOLD: '1', OTHER_CAL: 'other@group.calendar.google.com' };
+    const { calendar, memory, cron } = setup(env, { calendarIdEnv: 'OTHER_CAL' }, {}, { email: true });
+
+    calendar.failNextWith(new Error('Google Calendar answered 500.'));
+    await cron();
+
+    expect(memory.sent[0]?.text).toContain('other@group.calendar.google.com');
+  });
+
+  it('says the calendar is not set when no calendar id is configured', async () => {
+    const { GOOGLE_CALENDAR_ID: _omitted, ...env } = { ...ALERTING_ENV, GOOGLE_CALENDAR_FAILURE_THRESHOLD: '1' };
+    const { calendar, memory, cron } = setup(env, {}, {}, { email: true });
+
+    calendar.failNextWith(new Error('Google Calendar answered 500.'));
+    await cron();
+
+    expect(memory.sent).toHaveLength(1);
+    expect(memory.sent[0]?.text).toMatch(/calendar.*not set/i);
+  });
+
+  it('falls back to the site address when the site has no name', async () => {
+    const { calendar, memory, cron } = setup({ ...ALERTING_ENV, GOOGLE_CALENDAR_FAILURE_THRESHOLD: '1' }, {}, {}, { email: true, site: { name: '', url: 'https://pauljackson.yoga/' } });
+
+    calendar.failNextWith(new Error('Google Calendar answered 500.'));
+    await cron();
+
+    expect(memory.sent[0]?.subject).toContain('pauljackson.yoga');
+  });
+});

@@ -15,6 +15,8 @@ export interface PluginContextLike {
   };
   /** Only with the `email:send` capability and an email provider configured on the site. */
   email?: { send(message: { to: string; subject: string; text: string }): Promise<void> };
+  /** The host's site information (`ctx.site`, always present in EmDash 1.7.1). Named in the failure alert. */
+  site?: { name: string; url: string };
   log: {
     info(message: string, data?: unknown): void;
     warn(message: string, data?: unknown): void;

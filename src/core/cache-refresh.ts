@@ -1,7 +1,11 @@
 import { EVENTS_CACHE_TAG } from './cache-tag';
 import { purgeFailure, type PurgeTags } from './purge';
 import { dateIn } from './reader';
+import { TimeoutError, withTimeout } from './timeout';
 import type { NormalisedEvent } from './types';
+
+/** The purge is given this long; a purge that never answers counts as a failed one. */
+export const PURGE_TIMEOUT_MS = 5000;
 
 /** Whether a pull changed what is stored. Compared event by event, in order. */
 export function eventsChanged(before: NormalisedEvent[], after: NormalisedEvent[]): boolean {
@@ -31,6 +35,8 @@ export interface RefreshInput {
   purge: PurgeTags;
   store: PurgeStateStore;
   log: { error(message: string, data?: unknown): void };
+  /** Default {@link PURGE_TIMEOUT_MS}. */
+  purgeTimeoutMs?: number;
 }
 
 /**
@@ -41,7 +47,7 @@ export interface RefreshInput {
  * and never thrown, and it is not a Google failure. The first run only records the date: nothing the
  * plugin could purge is cached yet.
  */
-export async function refreshCache({ changed, now, timeZone, purge, store, log }: RefreshInput): Promise<void> {
+export async function refreshCache({ changed, now, timeZone, purge, store, log, purgeTimeoutMs = PURGE_TIMEOUT_MS }: RefreshInput): Promise<void> {
   try {
     const stored = await store.read();
     const today = dateIn(timeZone, now);
@@ -52,17 +58,32 @@ export async function refreshCache({ changed, now, timeZone, purge, store, log }
       return;
     }
 
+    // The marker goes down first and is cleared only once the purge has succeeded: a run that is cut
+    // off between storing the events and purging (the host abandons a handler past its timeout, or the
+    // Worker is evicted) leaves it set, and the next run retries.
+    try {
+      await store.write({ purgePending: true, lastMidnightPurged: today });
+    } catch (error) {
+      log.error('Google Calendar could not record that a cache purge is pending', error);
+    }
+
     let failed = false;
     try {
       // Checked here as well as in `purgeWorkerCache`: a `purge` hook a site supplies (a test's, or a
       // wrapper around `cache.purge`) may resolve `{ success: false }` without going through that check.
-      const failure = purgeFailure(await purge([EVENTS_CACHE_TAG]));
+      const failure = purgeFailure(
+        await withTimeout(
+          purgeTimeoutMs,
+          () => new TimeoutError(`the purge did not answer within ${Math.round(purgeTimeoutMs / 1000)} s`, purgeTimeoutMs),
+          () => purge([EVENTS_CACHE_TAG]),
+        ),
+      );
       if (failure) throw new Error(failure);
     } catch (error) {
       failed = true;
       log.error('Google Calendar could not purge its cache tag; it will retry on the next run', error);
     }
-    await store.write({ purgePending: failed, lastMidnightPurged: today });
+    if (!failed) await store.write({ purgePending: false, lastMidnightPurged: today });
   } catch (error) {
     log.error('Google Calendar could not record its cache purge', error);
   }

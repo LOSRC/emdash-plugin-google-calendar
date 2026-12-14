@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { PluginRouteError } from 'emdash';
 import tokenOk from './core/fixtures/token-ok.json';
@@ -11,8 +11,12 @@ import {
   generateTestServiceAccountKey,
   type MemoryContext,
 } from './core/testing';
+import { EMAIL_TIMEOUT_MS } from './core/alert';
+import { PURGE_TIMEOUT_MS } from './core/cache-refresh';
+import { PULL_TIMEOUT_MS } from './core/pull';
+import { REQUEST_TIMEOUT_MS } from './core/google-client';
 import type { RawEvent } from './core/types';
-import { buildPluginDefinition, PLUGIN_ID, PLUGIN_VERSION, type GoogleCalendarPluginHooks, type GoogleCalendarPluginOptions } from './plugin';
+import { ACTIVATE_TIMEOUT_MS, buildPluginDefinition, CRON_TIMEOUT_MS, PLUGIN_ID, PLUGIN_VERSION, type GoogleCalendarPluginHooks, type GoogleCalendarPluginOptions } from './plugin';
 
 const NOW = new Date('2026-12-14T12:00:00Z');
 const ENV = {
@@ -346,7 +350,20 @@ describe('descriptions', () => {
     ['tags and entities', '<b>Level 1</b><br>Bring a mat &amp; blocks', 'Level 1\nBring a mat & blocks'],
     ['paragraphs', '<p>First</p><p>Second</p>', 'First\n\nSecond'],
     ['lists', '<ul><li>Mat</li><li>Blocks</li></ul>', 'Mat\nBlocks'],
-    ['a link keeps its text', 'Book on <a href="https://x.test/book">the site</a>.', 'Book on the site.'],
+    ['a link keeps its address after its text', 'Book on <a href="https://x.test/book">the site</a>.', 'Book on the site (https://x.test/book).'],
+    ['a link whose text is its address shows it once', '<a href="https://x.test/book">https://x.test/book</a>', 'https://x.test/book'],
+    ['a link with no text shows its address', 'Book: <a href="https://x.test/book"></a>', 'Book: https://x.test/book'],
+    ['a link with only a tag for text shows its address', '<a href="https://x.test/book"><img src=x></a>', 'https://x.test/book'],
+    ['a link with single quotes, other attributes and formatting inside', "<a class='b' target=_blank href='http://x.test/a?b=1&amp;c=2'><b>Book</b> now</a>", 'Book now (http://x.test/a?b=1&c=2)'],
+    ['a link written without quotes', '<a href=https://x.test/b>Book</a>', 'Book (https://x.test/b)'],
+    ['a mail link', '<a href="mailto:paul@x.test">Email Paul</a>', 'Email Paul (mailto:paul@x.test)'],
+    ['a mail link whose text is the address', '<a href="mailto:paul@x.test">paul@x.test</a>', 'paul@x.test'],
+    ['a javascript link keeps only its text', '<a href="javascript:alert(1)">Click</a>', 'Click'],
+    ['a relative link keeps only its text', '<a href="/book">Book</a> or <a href="#top">top</a>', 'Book or top'],
+    ['a data link keeps only its text', '<a href="data:text/html,hi">Open</a>', 'Open'],
+    ['a link with no address keeps its text', '<a name="x">Anchor</a>', 'Anchor'],
+    ['an address with markup characters stays text', '<a href="https://x.test/?q=&lt;b&gt;">Go</a>', 'Go (https://x.test/?q=<b>)'],
+    ['a link that never closes keeps its text', 'See <a href="https://x.test/">here', 'See here'],
     ['escaped markup is text, not markup', '&lt;script&gt;alert(1)&lt;/script&gt;', '<script>alert(1)</script>'],
     ['a decoded entity is decoded once', '&amp;lt;b&amp;gt;', '&lt;b&gt;'],
     ['script and style are dropped with their content', 'Hello<script>alert(1)</script><style>p{}</style> there', 'Hello there'],
@@ -847,5 +864,164 @@ describe('the plugin definition', () => {
   it('has the version package.json has', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
     expect(PLUGIN_VERSION).toBe(pkg.version);
+  });
+});
+
+describe('the hook timeouts', () => {
+  it('sets an explicit timeout on the cron hook, longer than the 5 s EmDash gives a hook by default', () => {
+    const { definition } = setup();
+    expect(definition.hooks.cron.timeout).toBe(30_000);
+    expect(CRON_TIMEOUT_MS).toBe(30_000);
+  });
+
+  it('keeps activation short but explicit', () => {
+    const { definition } = setup();
+    expect(definition.hooks['plugin:activate'].timeout).toBe(ACTIVATE_TIMEOUT_MS);
+    expect(ACTIVATE_TIMEOUT_MS).toBeLessThanOrEqual(10_000);
+    expect(ACTIVATE_TIMEOUT_MS).toBeGreaterThan(5_000);
+  });
+
+  it('fits the pull, the purge and the alert email inside the cron budget, with room to record the failure', () => {
+    expect(PULL_TIMEOUT_MS + PURGE_TIMEOUT_MS + EMAIL_TIMEOUT_MS).toBeLessThan(CRON_TIMEOUT_MS);
+    // A request ends well before the pull as a whole does.
+    expect(REQUEST_TIMEOUT_MS).toBeLessThan(PULL_TIMEOUT_MS);
+  });
+});
+
+describe('a Google that never answers', () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** A client whose listEvents never settles, whatever the signal says. */
+  const hungClient = (): GoogleCalendarPluginHooks['client'] => ({ listEvents: () => new Promise(() => undefined) });
+
+  it('becomes a counted failure once the pull deadline passes, keeping the last good copy', async () => {
+    vi.useFakeTimers();
+    const good = setup();
+    good.calendar.setEvents([timed('Beginners', '2026-12-15T18:30:00Z', '2026-12-15T20:00:00Z')]);
+    await good.cron();
+    const before = good.memory.state()!;
+    const hung = buildPluginDefinition({}, { client: hungClient(), readEnv: async () => ENV, now: () => NOW, purge: async () => undefined });
+
+    const run = hung.hooks.cron.handler({ name: 'pull' }, good.memory.ctx);
+    await vi.advanceTimersByTimeAsync(PULL_TIMEOUT_MS - 1);
+    expect(good.memory.state()?.failureCount).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    await run;
+
+    const after = good.memory.state()!;
+    expect(after.events).toEqual(before.events);
+    expect(after.failureCount).toBe(1);
+    expect(after.lastError?.message).toMatch(/did not finish within 15 s/i);
+  });
+
+  it('alerts when the hung pulls reach the threshold, and releases the lock so the next run goes ahead', async () => {
+    vi.useFakeTimers();
+    const env = { ...ENV, GOOGLE_CALENDAR_FAILURE_THRESHOLD: '1', GOOGLE_CALENDAR_ALERT_EMAIL: 'rob@example.com' };
+    const memory = createMemoryContext({ email: true });
+    const hung = buildPluginDefinition({}, { client: hungClient(), readEnv: async () => env, now: () => NOW, purge: async () => undefined });
+
+    const run = hung.hooks.cron.handler({ name: 'pull' }, memory.ctx);
+    await vi.advanceTimersByTimeAsync(PULL_TIMEOUT_MS);
+    await run;
+    expect(memory.sent).toHaveLength(1);
+    expect(memory.sent[0]?.text).toMatch(/did not finish/i);
+
+    const calendar = createFakeCalendarClient([timed('Beginners', '2026-12-15T18:30:00Z', '2026-12-15T20:00:00Z')]);
+    const next = buildPluginDefinition({}, { client: calendar, readEnv: async () => env, now: () => NOW, purge: async () => undefined });
+    await next.hooks.cron.handler({ name: 'pull' }, memory.ctx);
+    expect(memory.state()).toMatchObject({ failureCount: 0 });
+  });
+
+  it('fails "pull now" with the reason, not a hang', async () => {
+    vi.useFakeTimers();
+    const memory = createMemoryContext();
+    const hung = buildPluginDefinition({}, { client: hungClient(), readEnv: async () => ENV, now: () => NOW, purge: async () => undefined });
+
+    const caught = hung.routes['pull-now'].handler({ ...memory.ctx, input: undefined }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(PULL_TIMEOUT_MS);
+
+    expect(await caught).toMatchObject({ code: 'PULL_FAILED' });
+  });
+
+  it('activation gives up on a registration that never answers, logs it and does not throw', async () => {
+    vi.useFakeTimers();
+    const { definition, memory } = setup();
+    memory.ctx.cron.list = () => new Promise(() => undefined);
+
+    const run = definition.hooks['plugin:activate'].handler({}, memory.ctx);
+    await vi.advanceTimersByTimeAsync(ACTIVATE_TIMEOUT_MS);
+
+    await expect(run).resolves.toBeUndefined();
+    expect(memory.logged.join('\n')).toMatch(/cron task/i);
+  });
+});
+
+describe('the purge-pending marker', () => {
+  afterEach(() => vi.useRealTimers());
+  const beginners = timed('Beginners', '2026-12-15T18:30:00Z', '2026-12-15T20:00:00Z');
+  const purgeDoc = (memory: MemoryContext) => memory.ctx.storage.calendar!.get('purge');
+
+  it('is written before the purge is attempted, so a run cut off between storing and purging retries next run', async () => {
+    const seenDuringPurge: unknown[] = [];
+    const memory = createMemoryContext();
+    const calendar = createFakeCalendarClient([beginners]);
+    const purge = async () => {
+      seenDuringPurge.push(await purgeDoc(memory));
+    };
+    const definition = buildPluginDefinition({}, { client: calendar, readEnv: async () => ENV, now: () => NOW, purge });
+
+    await definition.hooks.cron.handler({ name: 'pull' }, memory.ctx);
+
+    expect(seenDuringPurge).toEqual([expect.objectContaining({ purgePending: true })]);
+  });
+
+  it('is cleared after the purge succeeds', async () => {
+    const { calendar, memory, cron } = setup();
+    calendar.setEvents([beginners]);
+
+    await cron();
+
+    expect(await purgeDoc(memory)).toMatchObject({ purgePending: false });
+  });
+
+  it('survives a run that is cut off mid-purge: the next run purges again', async () => {
+    const memory = createMemoryContext();
+    const calendar = createFakeCalendarClient([beginners]);
+    const purges: string[][] = [];
+    let stuck = true;
+    const purge = async (tags: string[]) => {
+      purges.push(tags);
+      // The first run never gets an answer; the host abandons it, as it does a handler past its timeout.
+      if (stuck) await new Promise(() => undefined);
+    };
+    const first = buildPluginDefinition({}, { client: calendar, readEnv: async () => ENV, now: () => NOW, purge });
+    void first.hooks.cron.handler({ name: 'pull' }, memory.ctx);
+    await vi.waitFor(async () => expect(purges).toHaveLength(1));
+
+    stuck = false;
+    // The abandoned run still holds the lock, so the retry comes once the lock has gone stale.
+    const later = new Date(NOW.getTime() + 11 * 60 * 1000);
+    const second = buildPluginDefinition({}, { client: calendar, readEnv: async () => ENV, now: () => later, purge });
+    await second.hooks.cron.handler({ name: 'pull' }, memory.ctx);
+
+    expect(purges).toHaveLength(2);
+    expect(await purgeDoc(memory)).toMatchObject({ purgePending: false });
+  });
+
+  it('turns a purge that never answers into a logged failure, keeping the marker and the pull result', async () => {
+    vi.useFakeTimers();
+    const memory = createMemoryContext();
+    const calendar = createFakeCalendarClient([beginners]);
+    const purge = () => new Promise<void>(() => undefined);
+    const definition = buildPluginDefinition({}, { client: calendar, readEnv: async () => ENV, now: () => NOW, purge });
+
+    const run = definition.hooks.cron.handler({ name: 'pull' }, memory.ctx);
+    await vi.advanceTimersByTimeAsync(PURGE_TIMEOUT_MS);
+    await run;
+
+    expect(memory.state()).toMatchObject({ failureCount: 0 });
+    expect(memory.state()?.events).toHaveLength(1);
+    expect(await purgeDoc(memory)).toMatchObject({ purgePending: true });
+    expect(memory.logged.join('\n')).toMatch(/purge/i);
   });
 });
