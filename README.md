@@ -1,2 +1,81 @@
-# emdash-plugin-google-calendar
-Native EmDash plugin that reads a Google Calendar through a service account, stores the coming events and keeps the last good copy when Google fails.
+# @losrc/emdash-plugin-google-calendar
+
+A native [EmDash](https://emdashcms.com) plugin that reads a Google Calendar through a service account, keeps the coming events in plugin storage, and gives the site a reader for them. When Google fails, the last good copy stays.
+
+Status: first pull only. The failure alert, cache purges, the cron re-registration check, paging, time-zone handling and HTML stripping arrive in later releases.
+
+## What it does
+
+- Signs in as a Google service account itself (RS256 JWT with WebCrypto), exchanges the JWT for an access token, and calls events.list read-only with repeating events expanded (`singleEvents`), from now to a number of days ahead.
+- Stores the normalised events (title, start, end, all-day flag, location, description) with the time of the last successful pull. Every event the calendar returns is stored: nothing is filtered.
+- Pulls on the `cron` hook, about every 15 minutes, and on an admin-only "pull now" route.
+- Exposes `getUpcomingEvents()`, which returns the stored events that have not finished, and the last-success time.
+
+## Install
+
+```sh
+pnpm add @losrc/emdash-plugin-google-calendar
+```
+
+```js
+// astro.config.mjs
+import { googleCalendarPlugin } from '@losrc/emdash-plugin-google-calendar';
+
+emdash({ plugins: [googleCalendarPlugin()] });
+```
+
+It is a native plugin: list it in `plugins`, never in `sandboxed`.
+
+## Configuration
+
+The options name the Worker variables the plugin reads at run time; they hold no values. Values differ per environment through the variables, not the config. Every option is optional: the default variable name applies.
+
+| option | default variable | holds |
+| --- | --- | --- |
+| `calendarIdEnv` | `GOOGLE_CALENDAR_ID` | the calendar to read |
+| `serviceAccountEmailEnv` | `GOOGLE_SERVICE_ACCOUNT_EMAIL` | the service account's email |
+| `privateKeyEnv` | `GOOGLE_SERVICE_ACCOUNT_KEY` | the service account's private key, a **Worker secret**: the PKCS8 PEM from the JSON key file (line breaks as `\n` are fine) |
+| `timeZoneEnv` | `GOOGLE_CALENDAR_TIME_ZONE` | the IANA time zone, such as `Europe/London`. **Required**: there is no default, so nothing is hard-coded |
+| `daysAheadEnv` | `GOOGLE_CALENDAR_DAYS_AHEAD` | days ahead to pull, 1 to 365. Default 60 |
+| `pullIntervalEnv` | `GOOGLE_CALENDAR_PULL_INTERVAL_MINUTES` | minutes between pulls, 1 to 59. Default 15 |
+
+A value that is missing or unusable (a number that is not a whole number in range) falls back to the default; a missing required variable makes the pull a reported failure, logged by name, and leaves the stored copy alone.
+
+Share the calendar with the service account at "See all event details". Free/busy sharing returns events without titles.
+
+The plugin declares `network:request` (limited to `oauth2.googleapis.com` and `www.googleapis.com`) and `email:send`.
+
+## Reading the events
+
+```ts
+import { getUpcomingEvents } from '@losrc/emdash-plugin-google-calendar';
+
+const { events, lastSuccessAt } = await getUpcomingEvents();
+```
+
+Finished events are dropped when read. A timed event is over at its end; an all-day event is over once its end date (Google's end is exclusive) has come, in the time zone the copy was pulled in. `lastSuccessAt` is null before the first pull.
+
+An event is `{ title, start, end, allDay, location, description }`.
+
+## Pull now
+
+`POST /_emdash/api/plugins/google-calendar/pull-now` runs the same pull as the cron task and answers `{ eventCount, lastSuccessAt }`. It needs the `plugins:manage` permission (a signed-in admin) or an `admin`-scoped API token. A pull that fails answers an error with the reason; one that finds another pull running answers 409. Pulls never overlap: a run lock in plugin storage makes the second wait for the next run.
+
+## For tests: `core/testing` and hooks
+
+`@losrc/emdash-plugin-google-calendar/core/testing` exports an in-memory calendar client that can fail on the next call, an in-memory plugin context and a throwaway signing key. A site that wants to point the plugin at a fake Google wraps it in a small local module and passes `hooks` to `createPlugin(options, hooks)`: `client` (replaces Google), `readEnv` (replaces the Worker environment) and `now`.
+
+## Development
+
+```sh
+pnpm install
+pnpm test
+pnpm typecheck
+pnpm build
+```
+
+The recorded Google responses under `src/core/fixtures/` are hand-written from Google's documentation until real recordings replace them: see the README there.
+
+## Licence
+
+MIT

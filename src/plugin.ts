@@ -1,0 +1,168 @@
+import { PluginRouteError } from 'emdash';
+import type { PluginContextLike } from './core/context';
+import { createGoogleCalendarClient } from './core/google-client';
+import { runPull, type StateStore } from './core/pull';
+import { acquireRunLock } from './core/run-lock';
+import { pullIntervalMinutes, readSettings, type SettingNames } from './core/settings';
+import type { CalendarClient, CalendarState } from './core/types';
+import { readWorkerEnv } from './emdash/workers';
+
+/** The plugin's id: an unscoped kebab-case name, also the URL segment under `/_emdash/api/plugins/`. */
+export const PLUGIN_ID = 'google-calendar';
+/** Kept equal to package.json's version (a test checks). */
+export const PLUGIN_VERSION = '0.1.0';
+
+/** The cron task's name. */
+const PULL_TASK = 'pull';
+/** The storage collection, and the one document in it that holds the state. */
+const STORAGE_COLLECTION = 'calendar';
+const STATE_ID = 'state';
+
+/** Options the site passes in `astro.config`. Serialised into a virtual module: never put a secret here, only variable names. */
+export type GoogleCalendarPluginOptions = SettingNames;
+
+/**
+ * Parts a site can replace. They are not serialisable, so a site that needs one wraps the plugin in a
+ * small local module of its own (see the README).
+ */
+export interface GoogleCalendarPluginHooks {
+  /** The Worker environment. Default: `env` from `cloudflare:workers`. */
+  readEnv?: () => Promise<Record<string, unknown>>;
+  /** Talks to Google in place of the real client, for tests. With it no calendar, email or key is needed. */
+  client?: CalendarClient;
+  /** The clock. Default: the real one. */
+  now?: () => Date;
+}
+
+type RouteContextLike = PluginContextLike & { input: unknown };
+
+/** The stored state, in the `calendar` collection. */
+function stateStore(ctx: PluginContextLike): StateStore {
+  const collection = ctx.storage[STORAGE_COLLECTION];
+  if (!collection) throw new Error(`The ${STORAGE_COLLECTION} storage collection is not available.`);
+  return {
+    read: async () => (await collection.get(STATE_ID)) as CalendarState | null,
+    write: (state) => collection.put(STATE_ID, state),
+  };
+}
+
+type PullOutcome =
+  | { status: 'ok'; state: CalendarState }
+  | { status: 'failed'; error: string }
+  | { status: 'busy' };
+
+const BUSY = 'A pull is already running. Wait for it to finish, then run it again if you need to.';
+
+/**
+ * Run one pull with whatever the context allows. Never rejects: a refusal or a failure is reported in
+ * the outcome and logged, and the stored copy is left as it was. One pull at a time.
+ */
+async function performPull(ctx: PluginContextLike, hooks: GoogleCalendarPluginHooks, names: SettingNames): Promise<PullOutcome> {
+  const fail = (error: string): PullOutcome => {
+    ctx.log.error(`Google Calendar pull failed: ${error}`);
+    return { status: 'failed', error };
+  };
+
+  try {
+    const now = (hooks.now ?? (() => new Date()))();
+    const env = await (hooks.readEnv ?? readWorkerEnv)();
+    const read = readSettings(names, env, !hooks.client);
+    if (!read.ok) return fail(read.error);
+    const { settings } = read;
+
+    let client = hooks.client;
+    if (!client) {
+      const http = ctx.http;
+      if (!http) return fail('The plugin has no network access: it needs the network:request capability.');
+      client = createGoogleCalendarClient({
+        ...settings.credentials!,
+        // Every request goes through `ctx.http.fetch`, which only reaches the hosts the plugin declared.
+        fetch: ((input: string | URL | Request, init?: RequestInit) => http.fetch(String(input), init)) as typeof fetch,
+        now: () => now,
+      });
+    }
+
+    const lock = await acquireRunLock(ctx.kv, now.getTime());
+    if (!lock) {
+      ctx.log.info('Google Calendar pull not started: another run holds the lock.');
+      return { status: 'busy' };
+    }
+    try {
+      const result = await runPull({
+        client,
+        store: stateStore(ctx),
+        now,
+        daysAhead: settings.daysAhead,
+        timeZone: settings.timeZone,
+      });
+      if (!result.ok) return fail(result.error);
+      ctx.log.info(`Google Calendar pull: ${result.state.events.length} events`);
+      return { status: 'ok', state: result.state };
+    } finally {
+      await lock.release();
+    }
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : 'The pull failed.');
+  }
+}
+
+/** Register the pull task at the configured interval. Logs a failure, never throws. */
+async function registerPullTask(ctx: PluginContextLike, hooks: GoogleCalendarPluginHooks, names: SettingNames): Promise<void> {
+  try {
+    let env: Record<string, unknown> = {};
+    try {
+      env = await (hooks.readEnv ?? readWorkerEnv)();
+    } catch (error) {
+      ctx.log.warn('Google Calendar could not read the Worker environment; registering the default interval.', error);
+    }
+    if (!ctx.cron) {
+      ctx.log.warn('Google Calendar could not register its cron task: the host offers no cron.');
+      return;
+    }
+    await ctx.cron.schedule(PULL_TASK, { schedule: `*/${pullIntervalMinutes(names, env)} * * * *` });
+  } catch (error) {
+    ctx.log.error('Google Calendar could not register its cron task', error);
+  }
+}
+
+/**
+ * The plugin definition, as `definePlugin` takes it. The only thing it takes from `emdash` is
+ * `PluginRouteError`, so tests run in plain Node; `src/index.ts` passes it to `definePlugin`.
+ */
+export function buildPluginDefinition(options: GoogleCalendarPluginOptions, hooks: GoogleCalendarPluginHooks = {}) {
+  return {
+    id: PLUGIN_ID,
+    version: PLUGIN_VERSION,
+    // Network access is limited to Google's two hosts by allowedHosts. email:send is for the failure alert.
+    capabilities: ['network:request', 'email:send'] as ('network:request' | 'email:send')[],
+    allowedHosts: ['oauth2.googleapis.com', 'www.googleapis.com'],
+    storage: { [STORAGE_COLLECTION]: { indexes: [] as string[] } },
+    hooks: {
+      // Runs once per environment database, and a throw disables the plugin: it must never throw.
+      'plugin:activate': {
+        handler: async (_event: unknown, ctx: PluginContextLike): Promise<void> => registerPullTask(ctx, hooks, options),
+      },
+      cron: {
+        handler: async (event: { name: string; scheduledAt?: string }, ctx: PluginContextLike): Promise<void> => {
+          if (event.name !== PULL_TASK) return;
+          await performPull(ctx, hooks, options);
+        },
+      },
+    },
+    routes: {
+      // The same pull, on demand, for tests and for Rob. Private: EmDash only lets a signed-in caller with
+      // this permission, or an `admin`-scoped token, reach it.
+      'pull-now': {
+        methods: ['POST' as const],
+        permission: 'plugins:manage' as const,
+        handler: async (ctx: RouteContextLike): Promise<{ eventCount: number; lastSuccessAt: string }> => {
+          const outcome = await performPull(ctx, hooks, options);
+          if (outcome.status === 'busy') throw PluginRouteError.conflict(BUSY);
+          // `PluginRouteError` (not a plain Error) so the host keeps the reason instead of a generic 500.
+          if (outcome.status === 'failed') throw new PluginRouteError('PULL_FAILED', outcome.error, 500);
+          return { eventCount: outcome.state.events.length, lastSuccessAt: outcome.state.lastSuccessAt! };
+        },
+      },
+    },
+  };
+}

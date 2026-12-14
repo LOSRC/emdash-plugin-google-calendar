@@ -1,0 +1,87 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import tokenOk from './fixtures/token-ok.json';
+import eventsSinglePage from './fixtures/events-single-page.json';
+import error404 from './fixtures/error-404.json';
+import { createGoogleCalendarClient, GoogleCalendarError } from './google-client';
+import { generateTestServiceAccountKey } from './testing';
+
+const NOW = new Date('2026-12-14T12:00:00Z');
+const WINDOW = { timeMin: '2026-12-14T12:00:00.000Z', timeMax: '2027-02-12T12:00:00.000Z', timeZone: 'Europe/London' };
+
+interface Recorded {
+  url: URL;
+  method: string;
+  headers: Record<string, string>;
+  body: string | undefined;
+}
+
+/** Replays recorded answers in order and records each request. */
+function stubFetch(answers: { status?: number; json: unknown }[]) {
+  const requests: Recorded[] = [];
+  const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+    requests.push({
+      url: new URL(String(input)),
+      method: init?.method ?? 'GET',
+      headers: Object.fromEntries(new Headers(init?.headers).entries()),
+      body: typeof init?.body === 'string' ? init.body : undefined,
+    });
+    const answer = answers[requests.length - 1];
+    if (!answer) throw new Error('unexpected request');
+    return new Response(JSON.stringify(answer.json), { status: answer.status ?? 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  return { fetch: fetch as typeof globalThis.fetch, requests };
+}
+
+let privateKey: string;
+beforeAll(async () => {
+  privateKey = (await generateTestServiceAccountKey()).privateKey;
+});
+
+function client(fetch: typeof globalThis.fetch) {
+  return createGoogleCalendarClient({
+    calendarId: 'abc123@group.calendar.google.com',
+    email: 'calendar-reader@test-project.iam.gserviceaccount.com',
+    privateKey,
+    fetch,
+    now: () => NOW,
+  });
+}
+
+describe('the Google Calendar client, against recorded responses', () => {
+  it('signs in, then lists single events in the window and returns them', async () => {
+    const { fetch, requests } = stubFetch([{ json: tokenOk }, { json: eventsSinglePage }]);
+
+    const events = await client(fetch).listEvents(WINDOW);
+
+    expect(events).toEqual(eventsSinglePage.items);
+    expect(requests).toHaveLength(2);
+
+    const [token, list] = requests as [Recorded, Recorded];
+    expect(token.method).toBe('POST');
+    expect(token.url.href).toBe('https://oauth2.googleapis.com/token');
+    expect(token.headers['content-type']).toBe('application/x-www-form-urlencoded');
+    const form = new URLSearchParams(token.body);
+    expect(form.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer');
+    expect(form.get('assertion')?.split('.')).toHaveLength(3);
+
+    expect(list.method).toBe('GET');
+    expect(list.url.origin + list.url.pathname).toBe('https://www.googleapis.com/calendar/v3/calendars/abc123%40group.calendar.google.com/events');
+    expect(list.headers.authorization).toBe('Bearer ya29.test-access-token');
+    expect(Object.fromEntries(list.url.searchParams)).toEqual({
+      singleEvents: 'true',
+      orderBy: 'startTime',
+      timeMin: '2026-12-14T12:00:00.000Z',
+      timeMax: '2027-02-12T12:00:00.000Z',
+      timeZone: 'Europe/London',
+    });
+  });
+
+  it('reports a calendar Google cannot find as an error carrying the status and reason', async () => {
+    const { fetch } = stubFetch([{ json: tokenOk }, { status: 404, json: error404 }]);
+
+    const error = await client(fetch).listEvents(WINDOW).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(GoogleCalendarError);
+    expect(error).toMatchObject({ status: 404, reason: 'notFound' });
+  });
+});
