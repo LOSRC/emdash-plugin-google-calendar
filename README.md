@@ -2,7 +2,7 @@
 
 A native [EmDash](https://emdashcms.com) plugin that reads a Google Calendar through a service account, keeps the coming events in plugin storage, and gives the site a reader for them. When Google fails, the last good copy stays.
 
-Status: the pull, paging, time zones and all-day events, and plain-text descriptions are in. The failure alert, cache purges and the cron re-registration check arrive in later releases.
+Status: the pull, the failure alert, paging, time zones and all-day events, and plain-text descriptions are in. Cache purges and the cron re-registration check arrive in later releases.
 
 ## What it does
 
@@ -40,12 +40,20 @@ The options name the Worker variables the plugin reads at run time; they hold no
 | `timeZoneEnv` | `GOOGLE_CALENDAR_TIME_ZONE` | the IANA time zone, such as `Europe/London`. **Required**: there is no default, so nothing is hard-coded |
 | `daysAheadEnv` | `GOOGLE_CALENDAR_DAYS_AHEAD` | days ahead to pull, 1 to 365. Default 14 |
 | `pullIntervalEnv` | `GOOGLE_CALENDAR_PULL_INTERVAL_MINUTES` | minutes between pulls, 1 to 59. Default 15 |
+| `failureThresholdEnv` | `GOOGLE_CALENDAR_FAILURE_THRESHOLD` | failed pulls in a row before the alert email is sent, 1 to 1000. Default 3 |
+| `alertEmailEnv` | `GOOGLE_CALENDAR_ALERT_EMAIL` | the address the alert goes to. Optional: with none set the alert is skipped and logged |
 
 A value that is missing or unusable (a number that is not a whole number in range) falls back to the default; a missing required variable makes the pull a reported failure, logged by name, and leaves the stored copy alone.
 
 Share the calendar with the service account at "See all event details". Free/busy sharing returns events without titles.
 
 The plugin declares `network:request` (limited to `oauth2.googleapis.com` and `www.googleapis.com`) and `email:send`.
+
+## When Google fails
+
+Any failed pull (a 403, 404 or 429 from Google, a network error, an answer that is not an events list, a sign-in Google refuses or a private key that cannot be read) keeps the last good copy and its last-success time, adds one to a consecutive-failure count in the plugin's storage and keeps the reason. The next successful pull replaces the copy and sets the count back to 0. A pull that cannot start because a setting is missing is logged by variable name but is not counted.
+
+When the count first reaches the threshold the plugin sends one email, through the site's EmDash email provider, to the configured address: the count, the latest error and the time of the last good pull. It sends no more for the rest of that outage; once a pull succeeds, the next outage alerts again at the threshold. A site with no email provider, or no address set, skips the alert (logged, never an error); a send that fails is logged, does not change the count and is not retried in the same outage.
 
 ## Reading the events
 

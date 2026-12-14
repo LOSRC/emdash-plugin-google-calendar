@@ -11,5 +11,7 @@ to "recorded from the real API on <date>".
 | `token-ok.json` | 200 from `https://oauth2.googleapis.com/token` | hand-written from docs |
 | `events-single-page.json` | 200 from events.list: one page, no `nextPageToken`, a timed event, an all-day event, a repeating-event instance, an event with no title or location | hand-written from docs |
 | `error-404.json` | 404 `notFound`: the calendar is not shared with the service account | hand-written from docs and convention |
+| `error-403.json` | 403 `rateLimitExceeded` (domain `usageLimits`): Google's rate-limit answer, which the Calendar API sends as 403 as well as 429 | hand-written from docs and convention |
+| `error-429.json` | 429 `rateLimitExceeded`: too many requests | hand-written from docs and convention |
 | `events-multi-page-1.json` | 200 from events.list: the first of two pages, with a `nextPageToken`, a repeating-event instance on the Saturday before the March clock change and a two-day all-day event | hand-written from docs |
 | `events-multi-page-2.json` | 200 from events.list: the last page (a `nextSyncToken`, no `nextPageToken`), the same class on the Monday after the clock change, with the `+01:00` offset Google gives it | hand-written from docs |

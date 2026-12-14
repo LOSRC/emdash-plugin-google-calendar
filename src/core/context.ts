@@ -11,6 +11,8 @@ export interface PluginContextLike {
   cron?: {
     schedule(name: string, options: { schedule: string }): Promise<void>;
   };
+  /** Only with the `email:send` capability and an email provider configured on the site. */
+  email?: { send(message: { to: string; subject: string; text: string }): Promise<void> };
   log: {
     info(message: string, data?: unknown): void;
     warn(message: string, data?: unknown): void;

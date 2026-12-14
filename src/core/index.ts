@@ -13,4 +13,4 @@ export { readUpcoming } from './reader';
 export type { UpcomingEvents } from './reader';
 export { DEFAULT_SETTING_NAMES } from './settings';
 export type { SettingNames } from './settings';
-export type { CalendarClient, CalendarState, EventWindow, NormalisedEvent, RawEvent } from './types';
+export type { CalendarClient, CalendarState, EventWindow, NormalisedEvent, PullError, RawEvent } from './types';

@@ -21,7 +21,7 @@ export type { GoogleCalendarPluginHooks, GoogleCalendarPluginOptions };
 export { getUpcomingEvents } from './emdash/reader';
 export { readUpcoming } from './core/reader';
 export type { UpcomingEvents } from './core/reader';
-export type { CalendarClient, CalendarState, EventWindow, NormalisedEvent, RawEvent } from './core/types';
+export type { CalendarClient, CalendarState, EventWindow, NormalisedEvent, PullError, RawEvent } from './core/types';
 
 /** The plugin descriptor for `emdash({ plugins: [googleCalendarPlugin({ ... })] })`. */
 export function googleCalendarPlugin(
