@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import tokenOk from './core/fixtures/token-ok.json';
 import eventsSinglePage from './core/fixtures/events-single-page.json';
 import error403 from './core/fixtures/error-403.json';
+import error403RateLimit from './core/fixtures/error-403-rate-limit.json';
 import error404 from './core/fixtures/error-404.json';
 import error429 from './core/fixtures/error-429.json';
 import { createFakeCalendarClient, createMemoryContext, generateTestServiceAccountKey, type MemoryContextOptions } from './core/testing';
@@ -204,7 +205,8 @@ describe('failures from Google, through the real client', () => {
   const events = (response: Answer) => (url: string): Answer => (url.startsWith('https://oauth2.googleapis.com/') ? { json: tokenOk } : response);
 
   it.each([
-    ['403 rateLimitExceeded', { status: 403, json: error403 }, '403 (rateLimitExceeded)'],
+    ['403 forbidden', { status: 403, json: error403 }, '403 (forbidden)'],
+    ['403 rateLimitExceeded', { status: 403, json: error403RateLimit }, '403 (rateLimitExceeded)'],
     ['404 notFound', { status: 404, json: error404 }, '404 (notFound)'],
     ['429 rateLimitExceeded', { status: 429, json: error429 }, '429 (rateLimitExceeded)'],
     ['a 200 that is not an events list', { status: 200, json: '<html>' }, 'not an events list'],
@@ -254,5 +256,82 @@ describe('failures from Google, through the real client', () => {
     expect(good.memory.state()?.lastError?.message).toMatch(/private key/i);
     expect(JSON.stringify([good.memory.state(), good.memory.sent, good.memory.logged])).not.toContain('SECRETMARKER');
     expect(good.memory.sent).toHaveLength(1);
+  });
+});
+
+describe('a failed pull on its configuration', () => {
+  const NO_ZONE = { GOOGLE_CALENDAR_ID: 'x', GOOGLE_CALENDAR_FAILURE_THRESHOLD: '2', GOOGLE_CALENDAR_ALERT_EMAIL: 'rob@example.com' };
+
+  it('counts like any failure, naming the missing variable, and keeps the last good copy', async () => {
+    const good = setup();
+    good.calendar.setEvents([timed('Beginners', '2026-12-15T18:30:00Z', '2026-12-15T20:00:00Z')]);
+    await good.cron();
+    const before = good.memory.state()!;
+    const broken = buildPluginDefinition({}, { client: good.calendar, readEnv: async () => NO_ZONE, now: () => NOW });
+
+    await broken.hooks.cron.handler({ name: 'pull', scheduledAt: NOW.toISOString() }, good.memory.ctx);
+
+    const after = good.memory.state()!;
+    expect(after.events).toEqual(before.events);
+    expect(after.lastSuccessAt).toBe(before.lastSuccessAt);
+    expect(after.failureCount).toBe(1);
+    expect(after.lastError?.message).toContain('GOOGLE_CALENDAR_TIME_ZONE');
+  });
+
+  it('is counted before there is any copy, and alerts at the threshold, once', async () => {
+    const { memory, cron } = setup(NO_ZONE, {}, {}, { email: true });
+
+    await cron();
+    expect(memory.state()).toMatchObject({ events: [], lastSuccessAt: null, failureCount: 1 });
+    expect(memory.sent).toEqual([]);
+    await cron();
+    await cron();
+
+    expect(memory.state()?.failureCount).toBe(3);
+    expect(memory.sent).toHaveLength(1);
+    expect(memory.sent[0]?.to).toBe('rob@example.com');
+    expect(memory.sent[0]?.text).toContain('GOOGLE_CALENDAR_TIME_ZONE');
+  });
+
+  it('reads the threshold and the address from the variables the options name', async () => {
+    const env = { GOOGLE_CALENDAR_ID: 'x', FAILS: 1, MAIL_TO: 'paul@example.com' };
+    const { memory, cron } = setup(env, { failureThresholdEnv: 'FAILS', alertEmailEnv: 'MAIL_TO' }, {}, { email: true });
+
+    await cron();
+
+    expect(memory.sent.map((mail) => mail.to)).toEqual(['paul@example.com']);
+  });
+
+  it('is counted and alerted when the time zone is not one', async () => {
+    const { memory, cron } = setup({ ...NO_ZONE, GOOGLE_CALENDAR_TIME_ZONE: 'Mars/Olympus', GOOGLE_CALENDAR_FAILURE_THRESHOLD: '1' }, {}, {}, { email: true });
+
+    await cron();
+
+    expect(memory.state()?.failureCount).toBe(1);
+    expect(memory.sent).toHaveLength(1);
+  });
+
+  it('is counted and alerted when the plugin has no network access', async () => {
+    const { privateKey } = await generateTestServiceAccountKey();
+    const memory = createMemoryContext({ email: true });
+    const definition = buildPluginDefinition({}, {
+      readEnv: async () => ({ ...ALERTING_ENV, GOOGLE_SERVICE_ACCOUNT_KEY: privateKey, GOOGLE_CALENDAR_FAILURE_THRESHOLD: '1' }),
+      now: () => NOW,
+    });
+    expect(memory.ctx.http).toBeUndefined();
+
+    await definition.hooks.cron.handler({ name: 'pull', scheduledAt: NOW.toISOString() }, memory.ctx);
+
+    expect(memory.state()?.failureCount).toBe(1);
+    expect(memory.state()?.lastError?.message).toContain('network:request');
+    expect(memory.sent).toHaveLength(1);
+  });
+
+  it('is counted by "pull now" too, and the route still answers with the reason', async () => {
+    const { memory, definition } = setup(NO_ZONE);
+
+    await expect(definition.routes['pull-now'].handler({ ...memory.ctx, input: undefined })).rejects.toThrow('GOOGLE_CALENDAR_TIME_ZONE');
+
+    expect(memory.state()?.failureCount).toBe(1);
   });
 });

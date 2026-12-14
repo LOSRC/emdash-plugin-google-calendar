@@ -5,6 +5,8 @@ export interface AlertInput {
   ctx: Pick<PluginContextLike, 'email' | 'log'>;
   /** The state stored after the failed pull. */
   state: CalendarState;
+  /** The consecutive-failure count before this failure. */
+  previousCount: number;
   /** Failures in a row at which the email goes. */
   threshold: number;
   /** Where it goes; absent when none is configured. */
@@ -14,14 +16,14 @@ export interface AlertInput {
 }
 
 /**
- * The failure alert: one email per outage, sent when the consecutive-failure count first reaches the
- * threshold (a later failure, count above it, sends nothing; a success resets the count and so re-arms
- * it). Never rejects, and never changes the count: with no email provider, no address or a send that
+ * The failure alert: one email per outage, sent when the consecutive-failure count reaches the
+ * threshold, that is, is at or above it now and was below it before this failure (a later failure,
+ * with the count already at or above it, sends nothing; a success resets the count and so re-arms it). Never rejects, and never changes the count: with no email provider, no address or a send that
  * fails, it logs and returns.
  */
-export async function alertOnFailure({ ctx, state, threshold, to, toVariable }: AlertInput): Promise<void> {
+export async function alertOnFailure({ ctx, state, previousCount, threshold, to, toVariable }: AlertInput): Promise<void> {
   const count = state.failureCount ?? 0;
-  if (count !== threshold) return;
+  if (count < threshold || previousCount >= threshold) return;
   if (!ctx.email) {
     ctx.log.warn(`Google Calendar has failed ${count} times in a row, but the site has no email provider, so no alert was sent.`);
     return;

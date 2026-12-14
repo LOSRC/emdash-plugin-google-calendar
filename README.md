@@ -9,7 +9,7 @@ Status: the pull, the failure alert, cache refresh, paging, time zones and all-d
 - Signs in as a Google service account itself (RS256 JWT with WebCrypto), exchanges the JWT for an access token, and calls events.list read-only with repeating events expanded (`singleEvents`), from now to a number of days ahead, following every page of results.
 - Stores the normalised events (title, start, end, all-day flag, location, description) with the time of the last successful pull. Every event the calendar returns is stored: nothing is filtered. If any page fails, the whole pull fails and the last good copy stays.
 - Writes a timed event's start and end as an ISO time in the configured time zone, with that zone's offset at that moment (`2027-03-29T18:30:00+01:00`), so a weekly 18:30 class is 18:30 either side of a clock change. An all-day event keeps its dates (`2026-12-25`) and Google's **exclusive** end: a single day on 25 December ends `2026-12-26`, a three-day event from the 25th ends `2026-12-28`.
-- Turns an HTML description into plain text: tags dropped, `<br>`, paragraphs and list items become line breaks, link text kept (not the address), entities decoded, `<script>` and `<style>` removed with their content.
+- Turns an HTML description into plain text: tags dropped, `<br>`, paragraphs and list items become line breaks, link text kept (not the address), entities decoded, `<script>` and `<style>` removed with their content. A `<` with no closing `>` stays as text. The result is **plain text, not sanitised markup**: it can still contain `<` and `&` (an escaped `&lt;script&gt;` comes out as the text `<script>`). Render it escaped (Astro's `{description}` does this) and never put it in `set:html`.
 - Pulls on the `cron` hook, about every 15 minutes, and on an admin-only "pull now" route.
 - Exposes `getUpcomingEvents()`, which returns the stored events that have not finished, and the last-success time.
 
@@ -50,11 +50,11 @@ The options name the Worker variables the plugin reads at run time; they hold no
 | `privateKeyEnv` | `GOOGLE_SERVICE_ACCOUNT_KEY` | the service account's private key, a **Worker secret**: the PKCS8 PEM from the JSON key file (line breaks as `\n` are fine) |
 | `timeZoneEnv` | `GOOGLE_CALENDAR_TIME_ZONE` | the IANA time zone, such as `Europe/London`. **Required**: there is no default, so nothing is hard-coded |
 | `daysAheadEnv` | `GOOGLE_CALENDAR_DAYS_AHEAD` | days ahead to pull, 1 to 365. Default 14 |
-| `pullIntervalEnv` | `GOOGLE_CALENDAR_PULL_INTERVAL_MINUTES` | minutes between pulls, 1 to 59. Default 15 |
+| `pullIntervalEnv` | `GOOGLE_CALENDAR_PULL_INTERVAL_MINUTES` | minutes between pulls: 1, 2, 3, 4, 5, 6, 10, 12, 15, 20 or 30 (a divisor of 60, so the runs are evenly spaced). Anything else, 45 for example, falls back to the default, 15 |
 | `failureThresholdEnv` | `GOOGLE_CALENDAR_FAILURE_THRESHOLD` | failed pulls in a row before the alert email is sent, 1 to 1000. Default 3 |
 | `alertEmailEnv` | `GOOGLE_CALENDAR_ALERT_EMAIL` | the address the alert goes to. Optional: with none set the alert is skipped and logged |
 
-A value that is missing or unusable (a number that is not a whole number in range) falls back to the default; a missing required variable makes the pull a reported failure, logged by name, and leaves the stored copy alone.
+A value that is missing or unusable (a number that is not a whole number in range) falls back to the default; a missing required variable makes the pull a failure, logged by name, that is counted and alerted like any other (see below), and leaves the stored copy alone.
 
 Share the calendar with the service account at "See all event details". Free/busy sharing returns events without titles.
 
@@ -62,9 +62,9 @@ The plugin declares `network:request` (limited to `oauth2.googleapis.com` and `w
 
 ## When Google fails
 
-Any failed pull (a 403, 404 or 429 from Google, a network error, an answer that is not an events list, a sign-in Google refuses or a private key that cannot be read) keeps the last good copy and its last-success time, adds one to a consecutive-failure count in the plugin's storage and keeps the reason. The next successful pull replaces the copy and sets the count back to 0. A pull that cannot start because a setting is missing is logged by variable name but is not counted.
+Any failed pull (a 403, 404 or 429 from Google, a network error, an answer that is not an events list, a sign-in Google refuses or a private key that cannot be read) keeps the last good copy and its last-success time, adds one to a consecutive-failure count in the plugin's storage and keeps the reason. The next successful pull replaces the copy and sets the count back to 0. A pull that cannot start because a setting is missing or invalid, or because the plugin has no network access, is counted the same way: the reason names the variable. The threshold and the alert address are read on their own, so a missing time zone or key cannot stop the alert. If the stored copy cannot be read while recording a failure, nothing is written, so the last good copy is never replaced.
 
-When the count first reaches the threshold the plugin sends one email, through the site's EmDash email provider, to the configured address: the count, the latest error and the time of the last good pull. It sends no more for the rest of that outage; once a pull succeeds, the next outage alerts again at the threshold. A site with no email provider, or no address set, skips the alert (logged, never an error); a send that fails is logged, does not change the count and is not retried in the same outage.
+When the count reaches the threshold (it is at or above it and was below it before this failure) the plugin sends one email, through the site's EmDash email provider, to the configured address: the count, the latest error and the time of the last good pull. It sends no more for the rest of that outage; once a pull succeeds, the next outage alerts again at the threshold. A site with no email provider, or no address set, skips the alert (logged, never an error); a send that fails is logged, does not change the count and is not retried in the same outage.
 
 ## Reading the events
 
@@ -80,11 +80,11 @@ An event is `{ title, start, end, allDay, location, description }`. For a timed 
 
 ## Pull now
 
-`POST /_emdash/api/plugins/google-calendar/pull-now` runs the same pull as the cron task and answers `{ eventCount, lastSuccessAt }`. It needs the `plugins:manage` permission (a signed-in admin) or an `admin`-scoped API token. A pull that fails answers an error with the reason; one that finds another pull running answers 409. Pulls never overlap: a run lock in plugin storage makes the second wait for the next run.
+`POST /_emdash/api/plugins/google-calendar/pull-now` runs the same pull as the cron task and answers `{ eventCount, lastSuccessAt }`. It needs the `plugins:manage` permission (a signed-in admin) or an `admin`-scoped API token. A pull that fails answers an error with the reason; one that finds another pull running answers 409. Pulls never overlap: the run lock is held in `ctx.kv`, and a second caller while a pull runs is refused (409); the cron runs it again next time.
 
 ## For tests: `core/testing` and hooks
 
-`@losrc/emdash-plugin-google-calendar/core/testing` exports an in-memory calendar client that can fail on the next call, an in-memory plugin context and a throwaway signing key. A site that wants to point the plugin at a fake Google wraps it in a small local module and passes `hooks` to `createPlugin(options, hooks)`: `client` (replaces Google), `readEnv` (replaces the Worker environment), `purge` (replaces `cache.purge`: `(tags) => Promise<unknown>`, rejecting or resolving `{ success: false }` for a failure) and `now`.
+`@losrc/emdash-plugin-google-calendar/core/testing` is for tests and for a site's local-only wrapper (a development build pointed at a fake Google). It is never production wiring: do not import it from a page, a route or the production `astro.config`. It exports an in-memory calendar client that can fail on the next call, an in-memory plugin context and a throwaway signing key. A site that wants to point the plugin at a fake Google wraps it in a small local module and passes `hooks` to `createPlugin(options, hooks)`: `client` (replaces Google), `readEnv` (replaces the Worker environment), `purge` (replaces `cache.purge`: `(tags) => Promise<unknown>`, rejecting or resolving `{ success: false }` for a failure) and `now`.
 
 ## Development
 

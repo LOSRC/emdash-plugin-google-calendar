@@ -1,6 +1,8 @@
 /**
  * Google may hold HTML in an event's description (`<b>`, `<br>`, `<ul><li>`, links, entities). There is
- * no DOM in a Worker, so this is a small stripper, built so that what comes out is text and never markup.
+ * no DOM in a Worker, so this is a small stripper, not a sanitiser: what comes out is plain text, and
+ * it may still contain `<` and `&` (a decoded `&lt;script&gt;` is the text `<script>`). It must be
+ * escaped when it is rendered (Astro's `{}` does) and never put in `set:html` or any other markup sink.
  */
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -35,8 +37,8 @@ function decodeEntities(text: string): string {
 /**
  * An event description as plain text. Line breaks are kept (`<br>`, the end of a paragraph, list item
  * or heading, and the text's own); every tag is dropped, with the text of links and the whole content of
- * `<script>` and `<style>`; entities are decoded; runs of spaces collapse and the ends are trimmed. A tag
- * that never closes is dropped to the end rather than left as markup.
+ * `<script>` and `<style>`; entities are decoded; runs of spaces collapse and the ends are trimmed. A `<`
+ * with no closing `>` is not a tag and stays as text (`if a<b then`).
  */
 export function htmlToText(html: string): string {
   const text = html
@@ -46,7 +48,7 @@ export function htmlToText(html: string): string {
     .replace(/<br\b[^>]*>/gi, '\n')
     .replace(/<\/p\s*>/gi, '\n\n')
     .replace(/<\/(?:div|li|tr|h[1-6]|blockquote)\s*>/gi, '\n')
-    .replace(/<\/?[a-zA-Z][^>]*(?:>|$)|<[!?][^>]*(?:>|$)/g, '');
+    .replace(/<\/?[a-zA-Z][^>]*>|<[!?][^>]*>/g, '');
   return decodeEntities(text)
     .replace(/[^\S\n]+/g, ' ')
     .split('\n')

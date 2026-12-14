@@ -1,4 +1,5 @@
 import { readUpcoming, type UpcomingEvents } from '../core/reader';
+import { STATE_ID, STORAGE_COLLECTION } from '../core/storage-keys';
 import type { CalendarState } from '../core/types';
 import { PLUGIN_ID } from '../plugin';
 
@@ -14,6 +15,6 @@ import { PLUGIN_ID } from '../plugin';
  */
 export async function getUpcomingEvents(now: Date = new Date()): Promise<UpcomingEvents> {
   const [{ getDb }, { PluginStorageRepository }] = await Promise.all([import('emdash/runtime'), import('emdash')]);
-  const collection = new PluginStorageRepository<CalendarState>(await getDb(), PLUGIN_ID, 'calendar', []);
-  return readUpcoming(await collection.get('state'), now);
+  const collection = new PluginStorageRepository<CalendarState>(await getDb(), PLUGIN_ID, STORAGE_COLLECTION, []);
+  return readUpcoming(await collection.get(STATE_ID), now);
 }

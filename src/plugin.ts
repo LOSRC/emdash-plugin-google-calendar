@@ -2,11 +2,12 @@ import { PluginRouteError } from 'emdash';
 import { alertOnFailure } from './core/alert';
 import type { PluginContextLike } from './core/context';
 import { createGoogleCalendarClient } from './core/google-client';
-import { eventsChanged, refreshCache, type PurgeState, type PurgeStateStore } from './core/cache-refresh';
+import { eventsChanged, refreshCache, type PurgeState } from './core/cache-refresh';
 import type { PurgeTags } from './core/purge';
-import { runPull, type StateStore } from './core/pull';
+import { recordFailure, runPull } from './core/pull';
 import { acquireRunLock } from './core/run-lock';
-import { DEFAULT_SETTING_NAMES, pullIntervalMinutes, readSettings, type SettingNames } from './core/settings';
+import { alertEmail, failureThreshold, pullIntervalMinutes, readSettings, resolveName, type SettingNames } from './core/settings';
+import { PURGE_ID, STATE_ID, STORAGE_COLLECTION } from './core/storage-keys';
 import type { CalendarClient, CalendarState } from './core/types';
 import { purgeWorkerCache, readWorkerEnv } from './emdash/workers';
 
@@ -17,11 +18,6 @@ export const PLUGIN_VERSION = '0.1.0';
 
 /** The cron task's name. */
 const PULL_TASK = 'pull';
-/** The storage collection, and the one document in it that holds the state. */
-const STORAGE_COLLECTION = 'calendar';
-const STATE_ID = 'state';
-/** The cache refresh's own document in the same collection: the purge-pending marker and the last midnight purged. */
-const PURGE_ID = 'purge';
 
 /** Options the site passes in `astro.config`. Serialised into a virtual module: never put a secret here, only variable names. */
 export type GoogleCalendarPluginOptions = SettingNames;
@@ -43,22 +39,13 @@ export interface GoogleCalendarPluginHooks {
 
 type RouteContextLike = PluginContextLike & { input: unknown };
 
-/** The stored state, in the `calendar` collection. */
-function stateStore(ctx: PluginContextLike): StateStore {
+/** One document in the `calendar` collection, read and written whole. */
+function documentStore<T>(ctx: PluginContextLike, id: string): { read(): Promise<T | null>; write(value: T): Promise<void> } {
   const collection = ctx.storage[STORAGE_COLLECTION];
   if (!collection) throw new Error(`The ${STORAGE_COLLECTION} storage collection is not available.`);
   return {
-    read: async () => (await collection.get(STATE_ID)) as CalendarState | null,
-    write: (state) => collection.put(STATE_ID, state),
-  };
-}
-
-function purgeStore(ctx: PluginContextLike): PurgeStateStore {
-  const collection = ctx.storage[STORAGE_COLLECTION];
-  if (!collection) throw new Error(`The ${STORAGE_COLLECTION} storage collection is not available.`);
-  return {
-    read: async () => (await collection.get(PURGE_ID)) as PurgeState | null,
-    write: (state) => collection.put(PURGE_ID, state),
+    read: async () => (await collection.get(id)) as T | null,
+    write: (value) => collection.put(id, value),
   };
 }
 
@@ -84,21 +71,6 @@ async function performPull(ctx: PluginContextLike, hooks: GoogleCalendarPluginHo
     const env = await (hooks.readEnv ?? readWorkerEnv)();
     // Checked on every run and every "pull now", before anything that can fail, so a lost registration is restored.
     await ensurePullTask(ctx, names, env);
-    const read = readSettings(names, env, !hooks.client);
-    if (!read.ok) return fail(read.error);
-    const { settings } = read;
-
-    let client = hooks.client;
-    if (!client) {
-      const http = ctx.http;
-      if (!http) return fail('The plugin has no network access: it needs the network:request capability.');
-      client = createGoogleCalendarClient({
-        ...settings.credentials!,
-        // Every request goes through `ctx.http.fetch`, which only reaches the hosts the plugin declared.
-        fetch: ((input: string | URL | Request, init?: RequestInit) => http.fetch(String(input), init)) as typeof fetch,
-        now: () => now,
-      });
-    }
 
     const lock = await acquireRunLock(ctx.kv, now.getTime());
     if (!lock) {
@@ -106,8 +78,41 @@ async function performPull(ctx: PluginContextLike, hooks: GoogleCalendarPluginHo
       return { status: 'busy' };
     }
     try {
-      const store = stateStore(ctx);
+      const store = documentStore<CalendarState>(ctx, STATE_ID);
       const before = await store.read();
+      const previousCount = before?.failureCount ?? 0;
+      // The threshold and the address are read apart from the other settings, so a pull that failed on
+      // its settings counts and alerts like any other failure.
+      const alert = (state: CalendarState) =>
+        alertOnFailure({
+          ctx,
+          state,
+          previousCount,
+          threshold: failureThreshold(names, env),
+          to: alertEmail(names, env),
+          toVariable: resolveName(names, 'alertEmailEnv'),
+        });
+      const failConfiguration = async (error: string): Promise<PullOutcome> => {
+        await alert(await recordFailure(store, error, now, before?.timeZone ?? null));
+        return fail(error);
+      };
+
+      const read = readSettings(names, env, !hooks.client);
+      if (!read.ok) return await failConfiguration(read.error);
+      const { settings } = read;
+
+      let client = hooks.client;
+      if (!client) {
+        const http = ctx.http;
+        if (!http) return await failConfiguration('The plugin has no network access: it needs the network:request capability.');
+        client = createGoogleCalendarClient({
+          ...settings.credentials!,
+          // Every request goes through `ctx.http.fetch`, which only reaches the hosts the plugin declared.
+          fetch: ((input: string | URL | Request, init?: RequestInit) => http.fetch(String(input), init)) as typeof fetch,
+          now: () => now,
+        });
+      }
+
       const result = await runPull({
         client,
         store,
@@ -120,17 +125,11 @@ async function performPull(ctx: PluginContextLike, hooks: GoogleCalendarPluginHo
         timeZone: settings.timeZone,
         changed: result.ok && eventsChanged(before?.events ?? [], result.state.events),
         purge: hooks.purge ?? purgeWorkerCache,
-        store: purgeStore(ctx),
+        store: documentStore<PurgeState>(ctx, PURGE_ID),
         log: ctx.log,
       });
       if (!result.ok) {
-        await alertOnFailure({
-          ctx,
-          state: result.state,
-          threshold: settings.failureThreshold,
-          to: settings.alertEmail,
-          toVariable: names.alertEmailEnv ?? DEFAULT_SETTING_NAMES.alertEmailEnv,
-        });
+        await alert(result.state);
         return fail(result.error);
       }
       ctx.log.info(`Google Calendar pull: ${result.state.events.length} events`);

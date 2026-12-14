@@ -11,6 +11,10 @@ export interface RawEvent {
   start?: { dateTime?: string; date?: string; timeZone?: string };
   /** Exclusive: an all-day event on 25 December ends on 2026-12-26. */
   end?: { dateTime?: string; date?: string; timeZone?: string };
+  /** On an instance of a repeating event (`singleEvents`): the id of the series it belongs to. */
+  recurringEventId?: string;
+  /** On an instance of a repeating event: when the series would have started it, before any edit of that one instance. */
+  originalStartTime?: { dateTime?: string; date?: string; timeZone?: string };
 }
 
 /** The window one pull asks Google for. `timeMin` is applied to an event's end, `timeMax` to its start. */

@@ -50,10 +50,25 @@ export async function runPull({ client, store, now, daysAhead, timeZone }: PullI
   }
 }
 
-/** Add one to the failure count and keep the reason, leaving the copy as it is. Never rejects. */
-async function recordFailure(store: StateStore, message: string, now: Date, timeZone: string): Promise<CalendarState> {
-  const previous: CalendarState = (await store.read().catch(() => null)) ?? { events: [], lastSuccessAt: null, timeZone };
-  const state: CalendarState = { ...previous, failureCount: (previous.failureCount ?? 0) + 1, lastError: { message, at: now.toISOString() } };
+/**
+ * Add one to the failure count and keep the reason, leaving the copy as it is, and return the state
+ * as it now stands. Never rejects. When the stored copy cannot be read nothing is written: a state
+ * built from nothing would replace the good copy with an empty one. The returned state is then the
+ * count and reason alone, not stored.
+ */
+export async function recordFailure(store: StateStore, message: string, now: Date, timeZone: string | null): Promise<CalendarState> {
+  const lastError = { message, at: now.toISOString() };
+  let previous: CalendarState | null;
+  try {
+    previous = await store.read();
+  } catch {
+    return { events: [], lastSuccessAt: null, timeZone, failureCount: 1, lastError };
+  }
+  const state: CalendarState = {
+    ...(previous ?? { events: [], lastSuccessAt: null, timeZone }),
+    failureCount: (previous?.failureCount ?? 0) + 1,
+    lastError,
+  };
   await store.write(state).catch(() => undefined);
   return state;
 }

@@ -38,8 +38,11 @@ export const DEFAULT_SETTING_NAMES = {
 export const DEFAULT_DAYS_AHEAD = 14;
 export const MAX_DAYS_AHEAD = 365;
 export const DEFAULT_PULL_INTERVAL_MINUTES = 15;
-/** An every-N-minutes cron schedule needs N within the hour. */
-export const MAX_PULL_INTERVAL_MINUTES = 59;
+/**
+ * The intervals an every-N-minutes cron schedule runs evenly: N must divide the hour. Every 45 minutes
+ * would run at :00 and :45, then :00 again fifteen minutes later, so anything else falls back to the default.
+ */
+export const PULL_INTERVAL_MINUTES = [1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30] as const;
 export const DEFAULT_FAILURE_THRESHOLD = 3;
 export const MAX_FAILURE_THRESHOLD = 1000;
 
@@ -59,9 +62,25 @@ function wholeNumber(value: unknown, fallback: number, max: number): number {
   return n >= 1 && n <= max ? n : fallback;
 }
 
-/** The pull interval in minutes, from the environment. Used alone when the cron task is registered. */
+/** The name of the Worker variable that holds a setting: the one the options give, else the default. */
+export function resolveName(names: SettingNames, key: keyof SettingNames): string {
+  return names[key] ?? DEFAULT_SETTING_NAMES[key];
+}
+
+/** The pull interval in minutes, from the environment: a divisor of 60 up to 30, else the default. Used alone when the cron task is registered. */
 export function pullIntervalMinutes(names: SettingNames, env: WorkerEnv): number {
-  return wholeNumber(env[names.pullIntervalEnv ?? DEFAULT_SETTING_NAMES.pullIntervalEnv], DEFAULT_PULL_INTERVAL_MINUTES, MAX_PULL_INTERVAL_MINUTES);
+  const minutes = wholeNumber(env[resolveName(names, 'pullIntervalEnv')], DEFAULT_PULL_INTERVAL_MINUTES, 30);
+  return (PULL_INTERVAL_MINUTES as readonly number[]).includes(minutes) ? minutes : DEFAULT_PULL_INTERVAL_MINUTES;
+}
+
+/** Failed pulls in a row before the alert goes, from the environment. Read on its own so a pull that failed on its settings can still alert. */
+export function failureThreshold(names: SettingNames, env: WorkerEnv): number {
+  return wholeNumber(env[resolveName(names, 'failureThresholdEnv')], DEFAULT_FAILURE_THRESHOLD, MAX_FAILURE_THRESHOLD);
+}
+
+/** Where the alert goes, from the environment; undefined when none is set. Read on its own, like {@link failureThreshold}. */
+export function alertEmail(names: SettingNames, env: WorkerEnv): string | undefined {
+  return text(env[resolveName(names, 'alertEmailEnv')]);
 }
 
 export interface Settings {
@@ -82,7 +101,7 @@ export type SettingsResult = { ok: true; settings: Settings } | { ok: false; err
  * tests), which needs no calendar or key. Anything missing is reported by variable name.
  */
 export function readSettings(names: SettingNames, env: WorkerEnv, needCredentials: boolean): SettingsResult {
-  const name = (key: keyof SettingNames) => names[key] ?? DEFAULT_SETTING_NAMES[key];
+  const name = (key: keyof SettingNames) => resolveName(names, key);
   const missing: string[] = [];
   const need = (key: keyof SettingNames): string => {
     const value = text(env[name(key)]);
@@ -102,13 +121,14 @@ export function readSettings(names: SettingNames, env: WorkerEnv, needCredential
     return { ok: false, error: `${name('timeZoneEnv')} is not a time zone: "${timeZone}". Use an IANA name such as Europe/London.` };
   }
 
+  const email = alertEmail(names, env);
   return {
     ok: true,
     settings: {
       timeZone,
       daysAhead: wholeNumber(env[name('daysAheadEnv')], DEFAULT_DAYS_AHEAD, MAX_DAYS_AHEAD),
-      failureThreshold: wholeNumber(env[name('failureThresholdEnv')], DEFAULT_FAILURE_THRESHOLD, MAX_FAILURE_THRESHOLD),
-      ...(text(env[name('alertEmailEnv')]) ? { alertEmail: text(env[name('alertEmailEnv')]) } : {}),
+      failureThreshold: failureThreshold(names, env),
+      ...(email ? { alertEmail: email } : {}),
       ...(credentials ? { credentials } : {}),
     },
   };

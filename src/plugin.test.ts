@@ -162,7 +162,7 @@ describe('a cron run', () => {
     await expect(cron()).resolves.toBeUndefined();
 
     expect(calendar.calls).toEqual([]);
-    expect(memory.state()).toBeNull();
+    expect(memory.state()).toMatchObject({ events: [], lastSuccessAt: null, failureCount: 1 });
     expect(memory.logged.join('\n')).toContain('GOOGLE_CALENDAR_TIME_ZONE');
   });
 
@@ -249,6 +249,31 @@ describe('times and time zones', () => {
     ]);
   });
 
+  it('stores each instance of a weekly class apart, with the offset of its own day, either side of the spring clock change', async () => {
+    const { calendar, memory, cron } = setup(ENV, {}, { now: () => new Date('2027-03-20T12:00:00Z') });
+    // As events.list with singleEvents returns a Monday 18:30 class: an id per instance, the series id,
+    // and the start the series gave that instance. 18:30 London is 18:30Z on GMT and 17:30Z on BST.
+    const instance = (day: string, startZ: string, endZ: string): RawEvent => ({
+      id: `weekly_${day.replaceAll('-', '')}T${startZ.replace(':', '')}00Z`,
+      recurringEventId: 'weekly',
+      originalStartTime: { dateTime: `${day}T${startZ}:00Z`, timeZone: 'Europe/London' },
+      ...timed('Beginners', `${day}T${startZ}:00Z`, `${day}T${endZ}:00Z`),
+    });
+    calendar.setEvents([
+      instance('2027-03-22', '18:30', '20:00'),
+      instance('2027-03-29', '17:30', '19:00'),
+      instance('2027-04-05', '17:30', '19:00'),
+    ]);
+
+    await cron();
+
+    expect(storedTimes(memory)).toEqual([
+      ['Beginners', '2027-03-22T18:30:00+00:00', '2027-03-22T20:00:00+00:00'],
+      ['Beginners', '2027-03-29T18:30:00+01:00', '2027-03-29T20:00:00+01:00'],
+      ['Beginners', '2027-04-05T18:30:00+01:00', '2027-04-05T20:00:00+01:00'],
+    ]);
+  });
+
   it('rewrites a time Google gave in another zone into the configured one, naming the same instant', async () => {
     const { calendar, memory, cron } = setup(ENV, {}, { now: () => new Date('2026-07-01T12:00:00Z') });
     calendar.setEvents([timed('Elsewhere', '2026-07-03T13:30:00-04:00', '2026-07-03T15:00:00-04:00')]);
@@ -325,7 +350,8 @@ describe('descriptions', () => {
     ['escaped markup is text, not markup', '&lt;script&gt;alert(1)&lt;/script&gt;', '<script>alert(1)</script>'],
     ['a decoded entity is decoded once', '&amp;lt;b&amp;gt;', '&lt;b&gt;'],
     ['script and style are dropped with their content', 'Hello<script>alert(1)</script><style>p{}</style> there', 'Hello there'],
-    ['an unterminated tag leaves no markup', 'Bring a mat <b', 'Bring a mat'],
+    ['a less-than with no closing greater-than is kept as text, not swallowed', 'if a<b then', 'if a<b then'],
+    ['a tag that never closes is kept as text to its end, not dropped with what follows', 'Bring a mat <b and a block', 'Bring a mat <b and a block'],
     ['a comment is dropped', 'Hi<!-- hidden -->there', 'Hithere'],
     ['numeric and named entities', 'It&#39;s &quot;fine&quot;&nbsp;&#x2013; ok &bogus; &pound;5', 'It\'s "fine" \u2013 ok &bogus; \u00a35'],
     ['a bare less-than is kept', '2 < 3 and 5 > 4', '2 < 3 and 5 > 4'],
@@ -370,7 +396,7 @@ describe('a run with the real client', () => {
     await definition.hooks.cron.handler({ name: 'pull', scheduledAt: NOW.toISOString() }, memory.ctx);
 
     expect(memory.state()?.events.map((event) => [event.title, event.start])).toEqual([
-      ['Beginners', '2027-03-27T18:30:00+00:00'],
+      ['Beginners', '2027-03-22T18:30:00+00:00'],
       ['Spring workshop', '2027-03-27'],
       ['Beginners', '2027-03-29T18:30:00+01:00'],
     ]);
@@ -382,7 +408,7 @@ describe('a run with the real client', () => {
 
     await definition.hooks.cron.handler({ name: 'pull', scheduledAt: NOW.toISOString() }, memory.ctx);
 
-    expect(memory.state()).toBeNull();
+    expect(memory.state()).toMatchObject({ events: [], lastSuccessAt: null, failureCount: 1 });
     expect(memory.logged.join('\n')).toContain('GOOGLE_SERVICE_ACCOUNT_KEY');
   });
 });
@@ -710,8 +736,15 @@ describe('activation', () => {
     expect(memory.cronTasks).toEqual([{ name: 'pull', schedule: '*/30 * * * *' }]);
   });
 
+  it.each(['1', '2', '3', '4', '5', '6', '10', '12', '15', '20', '30'])('registers every %s minutes: it divides the hour', async (minutes) => {
+    const { definition, memory } = setup({ ...ENV, GOOGLE_CALENDAR_PULL_INTERVAL_MINUTES: minutes });
+    await activate(definition, memory);
+    expect(memory.cronTasks).toEqual([{ name: 'pull', schedule: `*/${minutes} * * * *` }]);
+  });
+
   it('falls back to 15 minutes for an interval it cannot use', async () => {
-    for (const bad of ['0', 'abc', '1000', '-5']) {
+    // 7, 25, 45 and 59 do not divide the hour, so an every-N-minutes schedule would run unevenly.
+    for (const bad of ['0', 'abc', '1000', '-5', '7', '25', '45', '59', '60']) {
       const { definition, memory } = setup({ ...ENV, GOOGLE_CALENDAR_PULL_INTERVAL_MINUTES: bad });
       await activate(definition, memory);
       expect(memory.cronTasks).toEqual([{ name: 'pull', schedule: '*/15 * * * *' }]);

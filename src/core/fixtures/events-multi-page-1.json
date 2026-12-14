@@ -10,12 +10,13 @@
   "items": [
     {
       "kind": "calendar#event",
-      "id": "evt1_20270327T183000Z",
+      "id": "evt1_20270322T183000Z",
       "status": "confirmed",
       "summary": "Beginners",
-      "start": { "dateTime": "2027-03-27T18:30:00Z", "timeZone": "Europe/London" },
-      "end": { "dateTime": "2027-03-27T20:00:00Z", "timeZone": "Europe/London" },
-      "recurringEventId": "evt1"
+      "start": { "dateTime": "2027-03-22T18:30:00Z", "timeZone": "Europe/London" },
+      "end": { "dateTime": "2027-03-22T20:00:00Z", "timeZone": "Europe/London" },
+      "recurringEventId": "evt1",
+      "originalStartTime": { "dateTime": "2027-03-22T18:30:00Z", "timeZone": "Europe/London" }
     },
     {
       "kind": "calendar#event",

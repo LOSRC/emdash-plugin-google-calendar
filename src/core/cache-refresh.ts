@@ -54,6 +54,8 @@ export async function refreshCache({ changed, now, timeZone, purge, store, log }
 
     let failed = false;
     try {
+      // Checked here as well as in `purgeWorkerCache`: a `purge` hook a site supplies (a test's, or a
+      // wrapper around `cache.purge`) may resolve `{ success: false }` without going through that check.
       const failure = purgeFailure(await purge([EVENTS_CACHE_TAG]));
       if (failure) throw new Error(failure);
     } catch (error) {

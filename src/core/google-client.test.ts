@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import tokenOk from './fixtures/token-ok.json';
 import eventsSinglePage from './fixtures/events-single-page.json';
 import error403 from './fixtures/error-403.json';
+import error403RateLimit from './fixtures/error-403-rate-limit.json';
 import eventsPage1 from './fixtures/events-multi-page-1.json';
 import eventsPage2 from './fixtures/events-multi-page-2.json';
 import error404 from './fixtures/error-404.json';
@@ -123,7 +124,8 @@ describe('the Google Calendar client, against recorded responses', () => {
   });
 
   it.each([
-    [403, error403, 'rateLimitExceeded'],
+    [403, error403, 'forbidden'],
+    [403, error403RateLimit, 'rateLimitExceeded'],
     [429, error429, 'rateLimitExceeded'],
   ])('reports a recorded %i as an error carrying the status and reason', async (status, body, reason) => {
     const { fetch } = stubFetch([{ json: tokenOk }, { status, json: body }]);

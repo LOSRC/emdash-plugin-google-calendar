@@ -18,7 +18,8 @@
       "location": "Yogahome, 123 Example Rd, London N16 0AA",
       "start": { "dateTime": "2026-12-15T18:30:00Z", "timeZone": "Europe/London" },
       "end": { "dateTime": "2026-12-15T20:00:00Z", "timeZone": "Europe/London" },
-      "recurringEventId": "evt1"
+      "recurringEventId": "evt1",
+      "originalStartTime": { "dateTime": "2026-12-15T18:30:00Z", "timeZone": "Europe/London" }
     },
     {
       "kind": "calendar#event",
