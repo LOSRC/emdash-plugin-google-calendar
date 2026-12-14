@@ -2,12 +2,14 @@
 
 A native [EmDash](https://emdashcms.com) plugin that reads a Google Calendar through a service account, keeps the coming events in plugin storage, and gives the site a reader for them. When Google fails, the last good copy stays.
 
-Status: first pull only. The failure alert, cache purges, the cron re-registration check, paging, time-zone handling and HTML stripping arrive in later releases.
+Status: the pull, paging, time zones and all-day events, and plain-text descriptions are in. The failure alert, cache purges and the cron re-registration check arrive in later releases.
 
 ## What it does
 
-- Signs in as a Google service account itself (RS256 JWT with WebCrypto), exchanges the JWT for an access token, and calls events.list read-only with repeating events expanded (`singleEvents`), from now to a number of days ahead.
-- Stores the normalised events (title, start, end, all-day flag, location, description) with the time of the last successful pull. Every event the calendar returns is stored: nothing is filtered.
+- Signs in as a Google service account itself (RS256 JWT with WebCrypto), exchanges the JWT for an access token, and calls events.list read-only with repeating events expanded (`singleEvents`), from now to a number of days ahead, following every page of results.
+- Stores the normalised events (title, start, end, all-day flag, location, description) with the time of the last successful pull. Every event the calendar returns is stored: nothing is filtered. If any page fails, the whole pull fails and the last good copy stays.
+- Writes a timed event's start and end as an ISO time in the configured time zone, with that zone's offset at that moment (`2027-03-29T18:30:00+01:00`), so a weekly 18:30 class is 18:30 either side of a clock change. An all-day event keeps its dates (`2026-12-25`) and Google's **exclusive** end: a single day on 25 December ends `2026-12-26`, a three-day event from the 25th ends `2026-12-28`.
+- Turns an HTML description into plain text: tags dropped, `<br>`, paragraphs and list items become line breaks, link text kept (not the address), entities decoded, `<script>` and `<style>` removed with their content.
 - Pulls on the `cron` hook, about every 15 minutes, and on an admin-only "pull now" route.
 - Exposes `getUpcomingEvents()`, which returns the stored events that have not finished, and the last-success time.
 
@@ -36,7 +38,7 @@ The options name the Worker variables the plugin reads at run time; they hold no
 | `serviceAccountEmailEnv` | `GOOGLE_SERVICE_ACCOUNT_EMAIL` | the service account's email |
 | `privateKeyEnv` | `GOOGLE_SERVICE_ACCOUNT_KEY` | the service account's private key, a **Worker secret**: the PKCS8 PEM from the JSON key file (line breaks as `\n` are fine) |
 | `timeZoneEnv` | `GOOGLE_CALENDAR_TIME_ZONE` | the IANA time zone, such as `Europe/London`. **Required**: there is no default, so nothing is hard-coded |
-| `daysAheadEnv` | `GOOGLE_CALENDAR_DAYS_AHEAD` | days ahead to pull, 1 to 365. Default 60 |
+| `daysAheadEnv` | `GOOGLE_CALENDAR_DAYS_AHEAD` | days ahead to pull, 1 to 365. Default 14 |
 | `pullIntervalEnv` | `GOOGLE_CALENDAR_PULL_INTERVAL_MINUTES` | minutes between pulls, 1 to 59. Default 15 |
 
 A value that is missing or unusable (a number that is not a whole number in range) falls back to the default; a missing required variable makes the pull a reported failure, logged by name, and leaves the stored copy alone.
@@ -55,7 +57,7 @@ const { events, lastSuccessAt } = await getUpcomingEvents();
 
 Finished events are dropped when read. A timed event is over at its end; an all-day event is over once its end date (Google's end is exclusive) has come, in the time zone the copy was pulled in. `lastSuccessAt` is null before the first pull.
 
-An event is `{ title, start, end, allDay, location, description }`.
+An event is `{ title, start, end, allDay, location, description }`. For a timed event `start` and `end` are ISO times with an offset in the configured zone; for an all-day event they are `yyyy-mm-dd` dates and `end` is exclusive.
 
 ## Pull now
 

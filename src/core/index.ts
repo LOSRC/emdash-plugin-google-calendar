@@ -5,7 +5,8 @@
 export { createGoogleCalendarClient, GoogleCalendarError } from './google-client';
 export type { GoogleCalendarClientOptions } from './google-client';
 export { signServiceAccountJwt } from './jwt';
-export { normaliseEvent } from './normalise';
+export { htmlToText } from './html';
+export { inTimeZone, normaliseEvent } from './normalise';
 export { runPull } from './pull';
 export type { PullInput, PullResult, StateStore } from './pull';
 export { readUpcoming } from './reader';

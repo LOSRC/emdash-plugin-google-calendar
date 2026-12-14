@@ -4,6 +4,7 @@
  * touches Google or the network.
  */
 import type { PluginContextLike } from './context';
+import { collectPages } from './paging';
 import type { CalendarClient, CalendarState, EventWindow, RawEvent } from './types';
 
 function base64(bytes: Uint8Array): string {
@@ -44,10 +45,20 @@ export interface FakeCalendarClient extends CalendarClient {
   setEvents(events: RawEvent[]): void;
   /** Add one event. */
   seed(event: RawEvent): void;
-  /** Arm the next `listEvents` call to reject with `error`. One-shot. */
-  failNextWith(error: Error): void;
-  /** Every window asked for, in order. */
+  /**
+   * Arm a `listEvents` call to reject with `error`. One-shot. `afterPages` lets that many pages
+   * through first, so a later page can fail (default 0: the first call fails).
+   */
+  failNextWith(error: Error, afterPages?: number): void;
+  /** Every window asked for, one for each `listEvents` call, in order. */
   readonly calls: readonly EventWindow[];
+  /** How many pages have been served, across all calls. */
+  readonly pagesServed: number;
+}
+
+export interface FakeCalendarOptions {
+  /** Events in each page. Default: all in one page. Like Google, the result then arrives as pages joined by `nextPageToken`. */
+  pageSize?: number;
 }
 
 /** The instant an event ends, for the window test: Google applies `timeMin` to an event's end. */
@@ -67,29 +78,48 @@ function startsBefore(event: RawEvent, timeMax: string): boolean {
  * An in-memory calendar standing in for Google. Like Google it answers only events that end after
  * `timeMin` and start before `timeMax`, in the order they were given.
  */
-export function createFakeCalendarClient(initial: RawEvent[] = []): FakeCalendarClient {
+export function createFakeCalendarClient(initial: RawEvent[] = [], options: FakeCalendarOptions = {}): FakeCalendarClient {
   let events = [...initial];
-  let failure: Error | null = null;
+  let failure: { error: Error; afterPages: number } | null = null;
+  let pagesServed = 0;
   const calls: EventWindow[] = [];
+  const pageSize = options.pageSize !== undefined && options.pageSize >= 1 ? Math.floor(options.pageSize) : Infinity;
+
+  /** One page, as Google serves it: the token is opaque and carries where the next page starts. */
+  async function page(window: EventWindow, pageToken: string | undefined) {
+    if (failure) {
+      if (failure.afterPages > 0) failure.afterPages--;
+      else {
+        const { error } = failure;
+        failure = null;
+        throw error;
+      }
+    }
+    const offset = pageToken === undefined ? 0 : Number(pageToken.replace(/^fake-page-/, ''));
+    if (!Number.isInteger(offset) || offset < 0) throw new Error(`The fake calendar was given a page token it did not issue: ${pageToken}.`);
+    const matching = events.filter((event) => endsAfter(event, window.timeMin) && startsBefore(event, window.timeMax));
+    pagesServed++;
+    const items = matching.slice(offset, offset + pageSize);
+    return { items, nextPageToken: offset + pageSize < matching.length ? `fake-page-${offset + pageSize}` : undefined };
+  }
+
   return {
     calls,
+    get pagesServed() {
+      return pagesServed;
+    },
     setEvents(next) {
       events = [...next];
     },
     seed(event) {
       events.push(event);
     },
-    failNextWith(error) {
-      failure = error;
+    failNextWith(error, afterPages = 0) {
+      failure = { error, afterPages };
     },
     async listEvents(window) {
       calls.push(window);
-      if (failure) {
-        const error = failure;
-        failure = null;
-        throw error;
-      }
-      return events.filter((event) => endsAfter(event, window.timeMin) && startsBefore(event, window.timeMax));
+      return collectPages((pageToken) => page(window, pageToken), (message) => new Error(message));
     },
   };
 }

@@ -39,6 +39,23 @@ describe('readUpcoming', () => {
     expect(readUpcoming(events, NOW).events.map((event) => event.title)).toEqual(['Today', 'Three days, on its second']);
   });
 
+  it('shows a multi-day all-day event on its last day and drops it the day after', () => {
+    // 25th to 27th inclusive: Google's end is the 28th.
+    const retreat = [allDay('Retreat', '2026-12-25', '2026-12-28')];
+    const during = (day: string) => readUpcoming(stored(retreat), new Date(`${day}T12:00:00Z`)).events.length;
+
+    expect(during('2026-12-24')).toBe(1);
+    expect(during('2026-12-27')).toBe(1);
+    expect(during('2026-12-28')).toBe(0);
+  });
+
+  it('judges a timed event stored with an offset by its instant', () => {
+    const evening = [timed('Evening', '2027-03-29T18:30:00+01:00', '2027-03-29T20:00:00+01:00')];
+
+    expect(readUpcoming(stored(evening), new Date('2027-03-29T18:59:00Z')).events).toHaveLength(1);
+    expect(readUpcoming(stored(evening), new Date('2027-03-29T19:00:00Z')).events).toHaveLength(0);
+  });
+
   it('decides what day it is from the stored time zone', () => {
     // 2026-12-14T23:30Z is already the 15th in Auckland (UTC+13), still the 14th in London.
     const late = new Date('2026-12-14T23:30:00Z');

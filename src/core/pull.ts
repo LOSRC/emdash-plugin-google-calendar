@@ -31,7 +31,7 @@ export async function runPull({ client, store, now, daysAhead, timeZone }: PullI
       timeMax: new Date(now.getTime() + daysAhead * DAY_MS).toISOString(),
       timeZone,
     });
-    const state: CalendarState = { events: raw.map(normaliseEvent), lastSuccessAt: now.toISOString(), timeZone };
+    const state: CalendarState = { events: raw.map((event) => normaliseEvent(event, timeZone)), lastSuccessAt: now.toISOString(), timeZone };
     await store.write(state);
     return { ok: true, state };
   } catch (error) {

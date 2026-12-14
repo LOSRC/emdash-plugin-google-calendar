@@ -29,7 +29,7 @@ export const DEFAULT_SETTING_NAMES = {
 } as const satisfies Required<SettingNames>;
 
 /** Used when the variable is unset or unusable. */
-export const DEFAULT_DAYS_AHEAD = 60;
+export const DEFAULT_DAYS_AHEAD = 14;
 export const MAX_DAYS_AHEAD = 365;
 export const DEFAULT_PULL_INTERVAL_MINUTES = 15;
 /** An every-N-minutes cron schedule needs N within the hour. */

@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import tokenOk from './fixtures/token-ok.json';
 import eventsSinglePage from './fixtures/events-single-page.json';
+import eventsPage1 from './fixtures/events-multi-page-1.json';
+import eventsPage2 from './fixtures/events-multi-page-2.json';
 import error404 from './fixtures/error-404.json';
 import { createGoogleCalendarClient, GoogleCalendarError } from './google-client';
 import { generateTestServiceAccountKey } from './testing';
@@ -70,10 +72,43 @@ describe('the Google Calendar client, against recorded responses', () => {
     expect(Object.fromEntries(list.url.searchParams)).toEqual({
       singleEvents: 'true',
       orderBy: 'startTime',
+      maxResults: '250',
       timeMin: '2026-12-14T12:00:00.000Z',
       timeMax: '2027-02-12T12:00:00.000Z',
       timeZone: 'Europe/London',
     });
+  });
+
+  it('follows nextPageToken to the last page, repeating every other parameter, and returns every event', async () => {
+    const { fetch, requests } = stubFetch([{ json: tokenOk }, { json: eventsPage1 }, { json: eventsPage2 }]);
+
+    const events = await client(fetch).listEvents(WINDOW);
+
+    expect(events).toEqual([...eventsPage1.items, ...eventsPage2.items]);
+    expect(requests.map((request) => request.url.host)).toEqual(['oauth2.googleapis.com', 'www.googleapis.com', 'www.googleapis.com']);
+    const [, first, second] = requests as [Recorded, Recorded, Recorded];
+    expect(first.url.searchParams.has('pageToken')).toBe(false);
+    expect(second.url.searchParams.get('pageToken')).toBe(eventsPage1.nextPageToken);
+    const withoutToken = (url: URL) => Object.fromEntries([...url.searchParams].filter(([key]) => key !== 'pageToken'));
+    expect(withoutToken(second.url)).toEqual(withoutToken(first.url));
+    expect(second.headers.authorization).toBe(first.headers.authorization);
+  });
+
+  it('fails the whole listing when a later page fails, rather than returning part of it', async () => {
+    const { fetch } = stubFetch([{ json: tokenOk }, { json: eventsPage1 }, { status: 429, json: { error: { code: 429, message: 'Rate Limit Exceeded', errors: [{ reason: 'rateLimitExceeded' }] } } }]);
+
+    const error = await client(fetch).listEvents(WINDOW).catch((e: unknown) => e);
+
+    expect(error).toMatchObject({ status: 429, reason: 'rateLimitExceeded' });
+  });
+
+  it('stops with an error when Google keeps handing back the same page token', async () => {
+    const { fetch } = stubFetch([{ json: tokenOk }, { json: eventsPage1 }, { json: eventsPage1 }]);
+
+    const error = await client(fetch).listEvents(WINDOW).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(GoogleCalendarError);
+    expect((error as Error).message).toMatch(/page token/i);
   });
 
   it('reports a calendar Google cannot find as an error carrying the status and reason', async () => {

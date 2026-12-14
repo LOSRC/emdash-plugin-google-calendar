@@ -1,7 +1,10 @@
 import { signServiceAccountJwt, tokenRequestBody, TOKEN_URL } from './jwt';
+import { collectPages } from './paging';
 import type { CalendarClient, EventWindow, RawEvent } from './types';
 
 const EVENTS_URL = 'https://www.googleapis.com/calendar/v3/calendars';
+/** Events asked for in each page: Google's default, stated so the requests do not depend on it. */
+const PAGE_SIZE = 250;
 
 /** Google answered with an error, or something that was not the JSON it should have been. */
 export class GoogleCalendarError extends Error {
@@ -80,18 +83,27 @@ export function createGoogleCalendarClient(options: GoogleCalendarClientOptions)
   return {
     async listEvents(window: EventWindow): Promise<RawEvent[]> {
       const token = await accessToken();
-      const query = new URLSearchParams({
+      const base = new URLSearchParams({
         singleEvents: 'true',
         orderBy: 'startTime',
+        maxResults: String(PAGE_SIZE),
         timeMin: window.timeMin,
         timeMax: window.timeMax,
         timeZone: window.timeZone,
       });
-      const response = await options.fetch(`${EVENTS_URL}/${encodeURIComponent(options.calendarId)}/events?${query}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const body = (await readJson(response, 'Google Calendar')) as { items?: RawEvent[] };
-      return body?.items ?? [];
+      // Every page repeats the same parameters; only pageToken changes.
+      return collectPages<RawEvent>(
+        async (pageToken) => {
+          const query = new URLSearchParams(base);
+          if (pageToken) query.set('pageToken', pageToken);
+          const response = await options.fetch(`${EVENTS_URL}/${encodeURIComponent(options.calendarId)}/events?${query}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const body = (await readJson(response, 'Google Calendar')) as { items?: RawEvent[]; nextPageToken?: unknown };
+          return { items: body?.items ?? [], nextPageToken: typeof body?.nextPageToken === 'string' && body.nextPageToken !== '' ? body.nextPageToken : undefined };
+        },
+        (message) => new GoogleCalendarError(message, 200, ''),
+      );
     },
   };
 }
